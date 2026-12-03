@@ -1,5 +1,6 @@
 """Visible Windows wake listener. Audio stays local and is discarded after processing."""
 import base64,json,queue,time,winsound
+from collections import deque
 from pathlib import Path
 import numpy as np
 import sounddevice as sd
@@ -23,15 +24,17 @@ def receive(data,frames,timing,status):
     except queue.Full:pass
 with sd.RawInputStream(samplerate=16000,blocksize=1600,channels=1,dtype='int16',callback=receive):
     print('READY',flush=True)
+    preroll=deque(maxlen=30)
     while True:
         data=audio.get()
-        if not recognizer.AcceptWaveform(data):continue
-        text=json.loads(recognizer.Result()).get('text','')
-        if text not in ('hey way point','hey computer'):continue
+        preroll.append(data)
+        final=recognizer.AcceptWaveform(data)
+        result=json.loads(recognizer.Result() if final else recognizer.PartialResult())
+        text=result.get('text',result.get('partial',''))
+        if not any(text.startswith(wake) for wake in ('hey way point','hey computer')):continue
         print(json.dumps({'event':'listening'}),flush=True)
         winsound.Beep(880,150)
-        while not audio.empty():audio.get_nowait()
-        chunks=[];started=time.monotonic();last=started;heard=False
+        chunks=list(preroll);preroll.clear();started=time.monotonic();last=started;heard=True
         while time.monotonic()-started<25:
             data=audio.get(timeout=5);chunks.append(data)
             rms=float(np.sqrt(np.mean((np.frombuffer(data,dtype='<i2').astype(float)/32768)**2)))
@@ -43,5 +46,6 @@ with sd.RawInputStream(samplerate=16000,blocksize=1600,channels=1,dtype='int16',
             sys_reply=__import__('sys').stdin.readline()
             if not sys_reply:break
         print(json.dumps({'event':'idle'}),flush=True)
+        preroll.clear()
         recognizer.Reset()
         while not audio.empty():audio.get_nowait()

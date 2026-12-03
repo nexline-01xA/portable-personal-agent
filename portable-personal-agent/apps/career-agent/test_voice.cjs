@@ -1,5 +1,5 @@
 const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict');
-const context={window:{addEventListener(){}},document:{addEventListener(){}},performance:{now:()=>0}};
+const context={setInterval(){},window:{addEventListener(){}},document:{addEventListener(){}},performance:{now:()=>0}};
 vm.runInNewContext(fs.readFileSync('static/voice.js','utf8')+';globalThis.exported={VoiceActivity,voiceCommand};',context);
 const {VoiceActivity,voiceCommand}=context.exported;
 assert.equal(voiceCommand('Waypoint, open Chrome'),'open Chrome');

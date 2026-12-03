@@ -395,6 +395,7 @@ class DesktopAgent:
         m=re.match(r'(?:open|launch|start|bring up|fire up|run|visit)\s+(.+)',text,re.I)
         if m:
             target=m[1].strip('"').rstrip('.!?')
+            if target.lower() in {'file explorer','windows explorer','explorer','files'}:return run('open_app',{'app':'File Explorer'})
             if target.lower().startswith('folder '):return run('open_folder',{'path':target[7:].strip('"')})
             if target.lower().startswith('file '):return run('open_file',{'path':target[5:].strip('"')})
             if re.match(r'https?://',target,re.I):return run('open_url',{'url':target})
