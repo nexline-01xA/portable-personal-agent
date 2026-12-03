@@ -1,4 +1,8 @@
+> **3 December voice update:** [Whisper upgrade, setup and measured limitations](VOICE-UPGRADE.md).
+
 # Portable Personal Agent
+
+> **Current build: Waypoint Device Assistant.** Read [DEVICE-ASSISTANT.md](DEVICE-ASSISTANT.md) and run `Start-Personal-Agent.cmd`. It now performs real Windows file/app/browser actions and provides a paired Android/iPhone browser companion. Career preparation remains available. The older architecture below is separate from this direct local executor.
 
 A personal AI control layer that connects your phone, laptop, cloud
 services, files, and apps — so you can issue natural-language commands
@@ -9,14 +13,32 @@ workflows across your devices, without being tied to any single machine.
 > the phone are connected devices; the agent, identity, connectors,
 > memory, permissions, and workflows are the persistent system.
 
-## Status: Phase 1 of 8 — Foundation
+## Status: Phase 3 of 8 — Laptop device agent
 
-Accounts, the database, Docker Compose, and the dashboard shell are implemented.
-GitHub Actions verifies the API tests, frontend build, real Postgres migration,
-and a full Docker Compose smoke workflow on every pull request. The agent, connectors, device bridges, and automations do
-not exist yet — see `docs/ARCHITECTURE.md` for the full 8-phase plan and
-exactly what's implemented so far vs. still to come. Nothing in this repo
-claims to work unless it's covered by a test or you've run it yourself.
+**Phase 1** (accounts, database, Docker Compose, dashboard shell) and
+**Phase 2** (tool registry, permission levels, approval lifecycle,
+append-only audit event log, Approvals/Activity UI) are implemented and
+independently verified — Phase 2 went through several rounds of real
+bugs found by actually running the suite (see `docs/ARCHITECTURE.md`'s
+postmortems) before landing clean.
+
+**Phase 3** (this update: laptop device agent — device credentials
+separate from user JWTs, an outbound-only WebSocket connection, path-
+contained filesystem access, an allowlisted command runner, job replay
+protection) has a genuinely different verification story than the
+phases before it: the security-critical logic (path containment, the
+command allowlist, job deduplication, the wire protocol) is written as
+dependency-free Python and has **real, executed unit tests** —
+`python3 -m unittest discover` actually ran and passed, not just
+syntax-checked. Everything touching FastAPI/SQLAlchemy (device
+credential endpoints, the WebSocket route, the Docker/Windows/network
+behavior) is still syntax-checked only, same limitation as before.
+`docs/ARCHITECTURE.md` states exactly which is which for every piece.
+
+The agent orchestrator, real connectors, device bridges, and automations
+don't exist yet — see `docs/ARCHITECTURE.md` for the full 8-phase plan
+and exactly what's implemented so far vs. still to come. Nothing in this
+repo claims to work unless it's covered by a test that has actually run.
 
 ## Quickstart
 
@@ -51,7 +73,7 @@ for machines that already have GNU Make.
 - API: http://localhost:8000 (interactive docs at `/docs`)
 - Web: http://localhost:3000
 
-Run the 11-test backend suite (isolated in-memory SQLite, doesn't touch your
+Run the 57-test backend suite (isolated in-memory SQLite, doesn't touch your
 Postgres data):
 
 ```bash
@@ -59,13 +81,21 @@ docker compose exec api pytest -q
 # or: make test
 ```
 
+The device agent's own tests need no Docker and no dependencies beyond
+Python itself — they're stdlib-only by design:
+
+```bash
+cd apps/device-agent && python3 -m unittest discover -s tests
+cd packages/shared && python3 -m unittest discover -s tests
+```
+
 ## Repository layout
 
 See `docs/ARCHITECTURE.md` for the full breakdown. Top level:
 
 ```
-apps/          web (Next.js), api (FastAPI), device-agent (Phase 3 stub)
-packages/      connectors (base interface), agent-core (Phase 4, docs only), shared
+apps/          web (Next.js), api (FastAPI), device-agent (Phase 3: real, tested)
+packages/      connectors (base interface), agent-core (Phase 4, docs only), shared (wire protocol, real tests)
 infrastructure/ reverse proxy / deployment config — added once the
                  networking model (docs/ARCHITECTURE.md) is decided
 docs/          ARCHITECTURE, SECURITY, MIGRATION, API, CONNECTOR_DEVELOPMENT

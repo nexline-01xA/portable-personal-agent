@@ -1,0 +1,21 @@
+# Waypoint voice upgrade — 3 December 2026
+
+## Start on this laptop
+The installed app is updated in place. Open Start-Personal-Agent.cmd, refresh the assistant, and choose Start listening under Talk to Waypoint. Choose English for English commands, Hindi for Hindi speech, or Automatic for mixed speech. The command router is primarily English; multilingual transcription does not imply every Hindi action is supported.
+
+## Install on another Windows PC
+Install Python 3.12, extract the entire package, run Setup-All.cmd once, then Start-Personal-Agent.cmd. If upgrading voice only, run Setup-Voice.cmd. Setup downloads dependencies and the approximately 484 MB Whisper Small model. Internet is required for setup; recognition then runs locally. Downloaded runtimes are not relocatable: rerun setup after moving to a different computer or folder.
+
+## Changes
+- Replaces the small English Vosk recognizer with pretrained multilingual Whisper Small, using faster-whisper and CPU int8 inference in an isolated environment.
+- Keeps the speech worker loaded between requests; voice audio is processed in memory, not retained as recordings by the app.
+- Uses speech activity filtering, quiet-input detection, longer pause tolerance, language selection and a microphone level meter.
+- Uncertain transcripts stay in the editor for correction instead of triggering an action.
+- Natural speech mode starts only when the user presses Start listening. Stops after ten minutes or when leaving the assistant page. Calls and messages keep their recipient/action review.
+- Saves explicit name, target role, reply language and reply length preferences; supports listing preferences and forgetting exact saved memories.
+- Includes the WhatsApp window restoration and duplicate-control repairs.
+
+## Validation and limits
+101 backend tests and JavaScript voice checks passed. Five generated Microsoft Ravi (Indian English) recordings were tested locally: Open Chrome, Open WhatsApp, a call to a saved contact, a Python interview web search, and a target-role preference. Four were transcribed correctly ignoring punctuation. a call to a saved contact was misheard and flagged for review; Open Chrome was correct but also flagged for review. Silence produced no command. Cold first recognition took about 17 seconds; later examples took roughly 4–6 seconds on this Ryzen 5 laptop. Synthetic recordings do not establish accuracy on the user's live microphone, accent, background noise, or Hindi speech. No custom training or user-voice dataset was performed.
+
+The source package excludes personal databases, contacts, credentials, test recordings, installed libraries and model weights. GitHub includes source and setup instructions, not private runtime data.

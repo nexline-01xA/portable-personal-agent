@@ -32,3 +32,10 @@ Thumbs.db
 # DB
 *.sqlite3
 *.db
+
+# Local assistant data, models and installed dependencies
+apps/career-agent/data/
+apps/career-agent/tools/
+apps/career-agent/vendor/
+*.wav
+*.dpapi
