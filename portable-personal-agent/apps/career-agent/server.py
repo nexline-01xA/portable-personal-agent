@@ -90,6 +90,9 @@ class App:
             if b.get('enabled') is True:self.wake.start()
             elif b.get('enabled') is False:self.wake.disable()
             return {'enabled':self.wake.enabled,'message':self.wake.state}
+        if path=='/api/assistant/voice-command':
+            text=clean_text(b,'text',4000,True)
+            return self.wake.session.dispatch({'text':text,'needs_review':b.get('needs_review') is True})
         if path=='/api/assistant/transcribe':return self.desktop.speech.transcribe(b)
         if path=='/api/assistant/apps':return {'apps':self.desktop.catalog.refresh()}
         if path=='/api/assistant/brain/start':self.desktop.brain.start();return self.desktop.brain.status()

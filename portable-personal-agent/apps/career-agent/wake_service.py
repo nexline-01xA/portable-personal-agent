@@ -1,11 +1,11 @@
 """Lifecycle of the explicitly enabled native microphone listener."""
 import atexit,json,subprocess,threading,sys
 from pathlib import Path
-from voice_flow import clean_command,outcome
+from voice_flow import clean_command,outcome,VoiceSession
 ROOT=Path(__file__).resolve().parent
 class WakeService:
     def __init__(self,desktop):
-        self.overlay=None;self.desktop=desktop;self.process=None;self.state='Off';self.enabled=False
+        self.overlay=None;self.desktop=desktop;self.session=VoiceSession(desktop);self.process=None;self.state='Off';self.enabled=False
         self.flag=ROOT/'data/wake-enabled';atexit.register(self.stop)
     def indicator(self,state,message=None):
         try:
@@ -41,13 +41,9 @@ class WakeService:
                         self.disable();return
                     if not text:
                         self.state='Say the wake phrase followed by a command';self.indicator('unclear',self.state);self.speak('I heard the wake phrase. Please say it with your command.')
-                    elif result.get('needs_review'):
-                        self.state='Uncertain: '+text
-                        self.desktop.remember('This computer','Voice input',{'result':{'message':'Please repeat or type: '+text}})
-                        self.indicator('unclear',self.state);self.speak('I am not sure I heard that correctly. Please repeat your command.')
                     else:
                         self.indicator('processing','Heard: '+text)
-                        response=self.desktop.command(text)
+                        response=self.session.dispatch(result)
                         kind,message=outcome(response);self.state=message
                         self.indicator(kind,message);self.speak(message)
                     process.stdin.write('ready\n');process.stdin.flush()

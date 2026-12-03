@@ -350,7 +350,7 @@ class DesktopAgent:
             return {'status':'succeeded','result':{'message':datetime.now().strftime('%A, %d %B %Y, %I:%M %p')}}
         m=re.match(r'(?:calculate|compute)\s+(.+)',text,re.I)
         if m:return {'status':'succeeded','result':calculate(m[1])}
-        media={'volume up':'volume_up','turn up the volume':'volume_up','volume down':'volume_down','turn down the volume':'volume_down','mute':'mute','mute volume':'mute','pause music':'play_pause','resume music':'play_pause','play pause':'play_pause','next song':'next_track','previous song':'previous_track'}
+        media={'volume up':'volume_up','turn up the volume':'volume_up','volume down':'volume_down','turn down the volume':'volume_down','mute':'mute','mute volume':'mute','pause music':'play_pause','resume music':'play_pause','play music':'play_pause','play songs':'play_pause','pause the music':'play_pause','play pause':'play_pause','next song':'next_track','previous song':'previous_track'}
         if low in media:return run('media_control',{'action':media[low]})
         m=re.match(r'(?:add (?:a )?task|todo|remember to)\s+(.+)',text,re.I)
         if m:return run('personal_task',{'name':m[1]})
@@ -370,6 +370,11 @@ class DesktopAgent:
         if re.search(r'\b(recent|latest) files\b',low):return run('recent_files')
         m=re.match(r'(focus|switch to|minimize|maximize|restore|close)\s+(.+)',text,re.I)
         if m:return run('window_control',{'window':m[2],'operation':'focus' if m[1].lower()=='switch to' else m[1].lower()})
+        m=re.fullmatch(r'play\s+(.+?)(?:\s+on youtube)?',text,re.I)
+        if m:
+            response=run('web_search',{'query':m[1],'engine':'youtube'})
+            if response.get('status')=='succeeded':response['result']['message']='Opened YouTube results for '+m[1]+'. Choose a result to start playback; no song playback is confirmed.'
+            return response
         m=re.match(r'(?:search youtube for|youtube)\s+(.+)',text,re.I)
         if m:return run('web_search',{'query':m[1],'engine':'youtube'})
         m=re.match(r'(?:search (?:the )?web for|google|search online for|search for|search)\s+(.+)',text,re.I)

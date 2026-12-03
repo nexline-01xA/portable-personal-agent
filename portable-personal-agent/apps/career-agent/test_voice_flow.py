@@ -27,3 +27,31 @@ class ExplorerRouteTests(unittest.TestCase):
         with patch.object(self.agent.catalog,'resolve',return_value={'id':'explorer','name':'File Explorer'}),patch.object(self.agent.catalog,'launch',return_value={'message':'Explorer open'}) as launch,patch.object(self.agent,'resolve') as file:
             result=self.agent.command('Open file explorer')
             self.assertEqual(result['tool'],'open_app');launch.assert_called_once_with('File Explorer');file.assert_not_called()
+
+class VoiceDecisionTests(unittest.TestCase):
+    def setUp(self):
+        from unittest.mock import MagicMock
+        from voice_flow import VoiceSession
+        self.desktop=MagicMock();self.session=VoiceSession(self.desktop)
+    def test_correct_low_confidence_app_command_runs(self):
+        self.session.dispatch({'text':'Open file explorer','needs_review':True,'confidence':.33})
+        self.desktop.command.assert_called_once_with('Open file explorer')
+    def test_unbounded_low_confidence_command_does_not_run(self):
+        self.session.dispatch({'text':'delete all files','needs_review':True})
+        self.desktop.command.assert_not_called()
+    def test_call_requires_exact_clear_confirmation(self):
+        self.desktop.command.return_value={'status':'pending','action':{'id':'one','tool':'whatsapp_call','params':{'number':'Test Mentor'}}}
+        r=self.session.dispatch({'text':'call Test Mentor','needs_review':True})
+        self.assertIn('confirm call to Test Mentor',r['voice_review'])
+        self.desktop.decide.assert_not_called()
+        self.session.dispatch({'text':'confirm call to Another Person','needs_review':False})
+        self.session.dispatch({'text':'confirm call to Test Mentor','needs_review':True})
+        self.desktop.decide.assert_not_called()
+        self.session.dispatch({'text':'confirm call to Test Mentor','needs_review':False})
+        self.desktop.decide.assert_called_once_with('one',True)
+        self.session.dispatch({'text':'confirm call to Test Mentor','needs_review':False})
+        self.desktop.decide.assert_called_once()
+    def test_message_readback_contains_exact_body(self):
+        self.desktop.command.return_value={'status':'pending','action':{'id':'two','tool':'whatsapp_send','params':{'number':'Test Mentor','text':'I will arrive at 5.'}}}
+        r=self.session.dispatch({'text':'message Test Mentor saying I will arrive at 5.','needs_review':True})
+        self.assertIn('I will arrive at 5.',r['voice_review']);self.desktop.decide.assert_not_called()
