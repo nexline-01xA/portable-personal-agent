@@ -1,5 +1,8 @@
 anyio==4.16.0
 av==19.0.2
+certifi==2026.11.20
+cffi==2.1.1
+charset-normalizer==3.5.3
 click==8.5.1
 colorama==0.4.6
 ctranslate2==4.9.1
@@ -17,8 +20,15 @@ numpy==2.5.5
 onnxruntime==1.32.0
 packaging==26.4
 protobuf==7.36.2
+pycparser==3.12
 PyYAML==6.0.4
+requests==2.34.2
+sounddevice==0.5.3
+srt==3.5.3
 tokenizers==0.23.3
 tqdm==4.70.1
 truststore==0.10.5
 typing_extensions==4.16.0
+urllib3==2.8.0
+vosk==0.3.45
+websockets==17.4

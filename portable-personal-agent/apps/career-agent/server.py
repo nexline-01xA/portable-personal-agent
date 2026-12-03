@@ -86,6 +86,10 @@ class App:
         if path=='/api/connections/save':return self.desktop.connections.save(b.get('kind'),b)
         if path=='/api/connections/disconnect':return self.desktop.connections.disconnect(b.get('kind'))
         if path=='/api/assistant/command':return self.desktop.command(clean_text(b,'command',4000,True))
+        if path=='/api/assistant/wake':
+            if b.get('enabled') is True:self.wake.start()
+            elif b.get('enabled') is False:self.wake.disable()
+            return {'enabled':self.wake.enabled,'message':self.wake.state}
         if path=='/api/assistant/transcribe':return self.desktop.speech.transcribe(b)
         if path=='/api/assistant/apps':return {'apps':self.desktop.catalog.refresh()}
         if path=='/api/assistant/brain/start':self.desktop.brain.start();return self.desktop.brain.status()
@@ -181,6 +185,9 @@ def main():
     args=parser.parse_args()
     default_roots=[str(p) for p in [Path.home()/'Documents',Path.home()/'Downloads',Path.home()/'Desktop',ROOT.parents[1]] if p.is_dir()]
     app=App(Store(args.data),args.model,args.allow_root or default_roots)
+    from wake_service import WakeService
+    app.wake=WakeService(app.desktop)
+    if app.wake.flag.exists():app.wake.start()
     def discover_apps():
         try:app.desktop.catalog.refresh()
         except Exception as exc:app.desktop.catalog.error=str(exc)
