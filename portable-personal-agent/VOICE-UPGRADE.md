@@ -22,3 +22,5 @@ The source package excludes personal databases, contacts, credentials, test reco
 
 ## Windows wake listener
 Say Hey Waypoint or Hey Computer, wait for the beep, then speak an English command. Enable/disable it in Talk to Waypoint. Once enabled it resumes when the Waypoint server starts, even without a browser open. It does not start Windows or wake a sleeping laptop. Say the wake phrase, wait for the beep, then say stop listening to disable it; the off button is also available. Live wake recognition accuracy has not been verified. The lightweight Vosk model detects only the wake phrase; Whisper recognizes commands.
+
+The native listener shows a green screen border and Listening badge after the wake phrase, blue while processing, and amber for review or unclear speech. The indicator is click-through and covers the primary display. It disappears when idle/off; review notices fade after five seconds.

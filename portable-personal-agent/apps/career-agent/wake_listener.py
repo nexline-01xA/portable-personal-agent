@@ -28,6 +28,7 @@ with sd.RawInputStream(samplerate=16000,blocksize=1600,channels=1,dtype='int16',
         if not recognizer.AcceptWaveform(data):continue
         text=json.loads(recognizer.Result()).get('text','')
         if text not in ('hey way point','hey computer'):continue
+        print(json.dumps({'event':'listening'}),flush=True)
         winsound.Beep(880,150)
         while not audio.empty():audio.get_nowait()
         chunks=[];started=time.monotonic();last=started;heard=False
@@ -41,5 +42,6 @@ with sd.RawInputStream(samplerate=16000,blocksize=1600,channels=1,dtype='int16',
             print(json.dumps({'audio':base64.b64encode(b''.join(chunks)).decode(),'sample_rate':16000,'format':'pcm_s16le','language':'en'}),flush=True)
             sys_reply=__import__('sys').stdin.readline()
             if not sys_reply:break
+        print(json.dumps({'event':'idle'}),flush=True)
         recognizer.Reset()
         while not audio.empty():audio.get_nowait()
