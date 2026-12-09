@@ -5,6 +5,7 @@
 - Fixed the general-question fallback: a topic prompt such as `Laniakea` now uses conversational AI instead of being rejected as an invalid computer-action plan. The response comes from the selected local model or connected AI provider.
 - Added Google Maps search and directions commands, plus Google, Maps, and YouTube shortcuts on the simple Assistant page. These open the corresponding browser results; live-page reading and Google-account actions are not implied.
 - WhatsApp chat discovery now traverses no-ID WebView containers, can open the Chats tab or a unique Search control, and uses keyboard entry only after Windows confirms that the unique chat-search field has focus. The exact contact and chat header must still be verified before a reviewed call/send action can proceed.
+- Native voice wake now requires the complete phrase `Okay Waypoint`. It does not trigger on `Hey Computer`, a partial `Waypoint`, or another word beginning with W. The Windows listener shows a green border and phrase label while armed, then a blue border while processing and amber for review or unclear speech.
 
 - Added direct YouTube song lookup: say `play <song> by <artist>` to open the first matching song page, or `play music` to open a popular music mix. YouTube playback depends on browser/network availability and may require pressing Play; Waypoint does not claim it can verify the song is audible. `play`, `pause`, `resume`, `next song`, and `previous song` control the active Windows media session.
 - WhatsApp supports `call <exact contact> on WhatsApp`, `make a WhatsApp call to <contact>`, and `video call <contact>`. It selects an exact contact, verifies the active chat header and call control, then requests the call. Review is required first. Waypoint reports that a call was requested; check WhatsApp to confirm ringing or connection.
@@ -12,7 +13,7 @@
 - The assistant page now includes direct command starters and clearer examples for calls, file sharing and songs. Pending calls and sends appear in a dedicated review card directly above the command box rather than inside the scrolling conversation. Paired phone-browser commands can prepare the same computer actions; depending on pairing, review stays on the PC or is available on the trusted phone.
 - Speech routing removes common wake-word transcription errors (for example, “Point, Call, Contact”) and normalizes commas after the command verb, so WhatsApp calls reach the deterministic reviewed call path instead of the model planner.
 - Fresh Setup-All installs the pinned YouTube lookup library. The source remains portable; downloaded libraries are not included in the source archive.
-- Always-on wake listening is off. The microphone stays idle unless you explicitly press Dictate or start a listening session yourself.
+- The wake listener is armed to start with Waypoint using only `Okay Waypoint`. This computer's existing server must be restarted once to load the stricter wake matcher; after it starts, turn the listener off in Talk to Waypoint if you want it disabled again.
 
 WhatsApp Desktop must be installed and signed in, and its controls must be exposed through Windows accessibility. Contact names must match exactly; the number must be complete and international. If the app cannot verify the chat or control, it stops and reports the specific failure. No external call or message was placed during this update.
 
@@ -39,7 +40,7 @@ Install Python 3.12, extract the entire package, run Setup-All.cmd once, then St
 The source package excludes personal databases, contacts, credentials, test recordings, installed libraries and model weights. GitHub includes source and setup instructions, not private runtime data.
 
 ## Windows wake listener
-Say Hey Waypoint or Hey Computer, wait for the beep, then speak an English command. Enable/disable it in Talk to Waypoint. Once enabled it resumes when the Waypoint server starts, even without a browser open. It does not start Windows or wake a sleeping laptop. Say the wake phrase, wait for the beep, then say stop listening to disable it; the off button is also available. Live wake recognition accuracy has not been verified. The lightweight Vosk model detects only the wake phrase; Whisper recognizes commands.
+Say the complete phrase `Okay Waypoint`, wait for the beep, then speak an English command. No other wake phrase is accepted. Enable/disable it in Talk to Waypoint. Once enabled it resumes when the Waypoint server starts, even without a browser open. It does not start Windows or wake a sleeping laptop. Say `Okay Waypoint, stop listening` to disable it; the off button is also available. The lightweight Vosk model detects only the wake phrase; Whisper recognizes commands.
 
 The native listener shows a green screen border and Listening badge after the wake phrase, blue while processing, and amber for review or unclear speech. The indicator is click-through and covers the primary display. It disappears when idle/off; review notices fade after five seconds.
 

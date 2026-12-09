@@ -26,13 +26,18 @@ class WakeService:
         def listen():
             for line in process.stdout:
                 if process is not self.process:return
-                if line.strip()=='READY':self.state='Listening for Hey Waypoint or Hey Computer';continue
+                if line.strip()=='READY':
+                    self.state='Listening only for Okay Waypoint'
+                    self.indicator('listening','Listening only for “Okay Waypoint”')
+                    continue
                 try:
                     payload=json.loads(line)
                     if payload.get('event')=='listening':
-                        self.state='Listening to your command';self.indicator('listening');continue
+                        self.state='Listening to your command';self.indicator('listening','Speak your command now');continue
                     if payload.get('event')=='idle':
-                        if self.state=='Listening to your command':self.indicator('idle');self.state='Listening for Hey Waypoint or Hey Computer'
+                        if self.state=='Listening to your command':
+                            self.state='Listening only for Okay Waypoint'
+                            self.indicator('listening','Listening only for “Okay Waypoint”')
                         continue
                     self.indicator('processing')
                     self.state='Recognizing your command'

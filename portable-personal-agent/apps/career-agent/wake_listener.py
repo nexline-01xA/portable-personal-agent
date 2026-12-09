@@ -6,6 +6,7 @@ import numpy as np
 import sounddevice as sd
 from vosk import Model,KaldiRecognizer,SetLogLevel
 import os,ctypes,threading
+import re
 from ctypes import wintypes
 def watch_parent():
     kernel=ctypes.windll.kernel32
@@ -17,8 +18,12 @@ threading.Thread(target=watch_parent,daemon=True).start()
 ROOT=Path(__file__).resolve().parent
 SetLogLevel(-1)
 model=Model(str(ROOT/'tools/speech/vosk-model-small-en-us-0.15'))
-recognizer=KaldiRecognizer(model,16000,json.dumps(['hey way point','hey computer','[unk]']))
+WAKE_PHRASES=('okay waypoint','okay way point')
+recognizer=KaldiRecognizer(model,16000,json.dumps([*WAKE_PHRASES,'[unk]']))
 audio=queue.Queue(maxsize=100)
+def has_wake_phrase(text):
+    words=' '.join(re.findall(r'[a-z0-9]+',text.casefold()))
+    return any(words==phrase or words.startswith(phrase+' ') for phrase in WAKE_PHRASES)
 def receive(data,frames,timing,status):
     try:audio.put_nowait(bytes(data))
     except queue.Full:pass
@@ -31,7 +36,7 @@ with sd.RawInputStream(samplerate=16000,blocksize=1600,channels=1,dtype='int16',
         final=recognizer.AcceptWaveform(data)
         result=json.loads(recognizer.Result() if final else recognizer.PartialResult())
         text=result.get('text',result.get('partial',''))
-        if not any(text.startswith(wake) for wake in ('hey way point','hey computer')):continue
+        if not has_wake_phrase(text):continue
         print(json.dumps({'event':'listening'}),flush=True)
         winsound.Beep(880,150)
         chunks=list(preroll);preroll.clear();started=time.monotonic();last=started;heard=True
