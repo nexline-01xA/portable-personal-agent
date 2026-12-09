@@ -187,3 +187,48 @@ class WhatsAppAdapter:
                     else:raise ValueError('WhatsApp opened its call menu, but no unique voice-call option was verified. A call is not confirmed; check WhatsApp before retrying.')
                 return {'message':('Send requested' if text is not None else ('Video' if video else 'Voice')+' call requested')+' for '+recipient+'. '+('Delivery is not confirmed.' if text is not None else 'Check WhatsApp for ringing or connection status.'),'recipient':recipient,'invoked':True,'delivery_confirmed':False}
         raise ValueError('WhatsApp did not expose the requested recipient in its chat header beside the call controls. No call or message was sent. Use the exact saved contact name, or select the chat in WhatsApp and retry.')
+
+    def send_file(self,recipient,path):
+        """Attach and send one reviewed file only in an exactly verified chat."""
+        from pathlib import Path
+        self.open_contact(recipient)
+        with self.ui.desktop() as d:
+            root=self.root(d);elements=self.elements(root)
+            attach=[e for e in elements if e.element_info.control_type=='Button' and normalized(e.window_text()) in {'attach','attach file'} and e.is_enabled()]
+            if len(attach)!=1 or not any(header_matches(elements,b,recipient) for b in elements if e_call_button(b)):
+                raise ValueError('WhatsApp recipient is not verified; no file was shared')
+            attach[0].iface_invoke.Invoke()
+            time.sleep(.3);elements=self.elements(root)
+            docs=[e for e in elements if e.element_info.control_type in {'Button','MenuItem'} and normalized(e.window_text()) in {'document','document...','file'} and e.is_enabled()]
+            if len(docs)!=1:raise ValueError('WhatsApp did not show one Document option; no file was shared')
+            docs[0].iface_invoke.Invoke()
+            deadline=time.monotonic()+10;dialog=None
+            while time.monotonic()<deadline:
+                candidates=[w for w in d.windows() if w.element_info.control_type=='Window' and normalized(w.window_text()) in {'open','open file'}]
+                if len(candidates)==1:dialog=candidates[0];break
+                time.sleep(.2)
+            if dialog is None:raise ValueError('Windows file picker did not open; no file was shared')
+            edits=[e for e in dialog.descendants() if e.element_info.control_type=='Edit' and e.is_visible()]
+            if not edits:raise ValueError('File picker has no filename field; no file was shared')
+            filename=Path(path).name
+            edits[-1].set_edit_text(str(path))
+            buttons=[e for e in dialog.descendants() if e.element_info.control_type=='Button' and normalized(e.window_text()) in {'open','select'} and e.is_enabled()]
+            if len(buttons)!=1:raise ValueError('File picker has no unique Open button; no file was shared')
+            buttons[0].iface_invoke.Invoke()
+        deadline=time.monotonic()+15
+        while time.monotonic()<deadline:
+            with self.ui.desktop() as d:
+                root=self.root(d);elements=self.elements(root)
+                if not any(header_matches(elements,b,recipient) for b in elements if e_call_button(b)):
+                    time.sleep(.2);continue
+                names=[normalized(e.window_text()) for e in elements if e.element_info.control_type=='Text']
+                if not any(filename.casefold()==name for name in names):time.sleep(.2);continue
+                sends=[e for e in elements if e.element_info.control_type=='Button' and e.is_enabled() and normalized(e.window_text()) in {'send','send document'}]
+                if len(sends)!=1:raise ValueError('WhatsApp did not show one Send control for the selected file')
+                try:sends[0].iface_invoke.Invoke()
+                except Exception:raise ValueError('File send outcome is unknown. Check the verified WhatsApp chat before retrying; Waypoint will not retry automatically.') from None
+                return {'message':'WhatsApp accepted the file send for '+recipient+': '+filename+'. Delivery is not confirmed.','recipient':recipient,'file':filename,'invoked':True,'delivery_confirmed':False}
+        raise ValueError('WhatsApp did not show the selected file in the verified chat. No file was sent.')
+
+def e_call_button(element):
+    return element.element_info.control_type=='Button' and (call_label(element.window_text()) or normalized(element.window_text()) in {'call','start call','video call','start video call'})

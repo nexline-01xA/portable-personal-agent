@@ -1,4 +1,17 @@
-# Waypoint voice upgrade — 3 December 2026
+# Waypoint assistant update — 10 December 2026
+
+## December 10 — WhatsApp files, calls and songs
+
+- Added direct YouTube song lookup: say `play <song> by <artist>` to open the first matching song page, or `play music` to open a popular music mix. YouTube playback depends on browser/network availability and may require pressing Play; Waypoint does not claim it can verify the song is audible. `play`, `pause`, `resume`, `next song`, and `previous song` control the active Windows media session.
+- WhatsApp supports `call <exact contact> on WhatsApp`, `make a WhatsApp call to <contact>`, and `video call <contact>`. It selects an exact contact, verifies the active chat header and call control, then requests the call. Review is required first. Waypoint reports that a call was requested; check WhatsApp to confirm ringing or connection.
+- WhatsApp file sharing supports `share <full file path> with <exact contact> on WhatsApp` or `send <full file path> to <contact>`. The path must be inside an enabled folder and the file must be at most 100 MB. The approval card shows the recipient and filename before the app selects and sends it. The result reports that WhatsApp accepted the send, not that the recipient received it.
+- The assistant page now includes direct command starters and clearer examples for calls, file sharing and songs. Pending calls and sends appear in a dedicated review card directly above the command box rather than inside the scrolling conversation. Paired phone-browser commands can prepare the same computer actions; depending on pairing, review stays on the PC or is available on the trusted phone.
+- Fresh Setup-All installs the pinned YouTube lookup library. The source remains portable; downloaded libraries are not included in the source archive.
+- Always-on wake listening is off. The microphone stays idle unless you explicitly press Dictate or start a listening session yourself.
+
+WhatsApp Desktop must be installed and signed in, and its controls must be exposed through Windows accessibility. Contact names must match exactly; the number must be complete and international. If the app cannot verify the chat or control, it stops and reports the specific failure. No external call or message was placed during this update.
+
+## Voice upgrade — 3 December 2026
 
 ## Start on this laptop
 The installed app is updated in place. Open Start-Personal-Agent.cmd, refresh the assistant, and choose Start listening under Talk to Waypoint. Choose English for English commands, Hindi for Hindi speech, or Automatic for mixed speech. The command router is primarily English; multilingual transcription does not imply every Hindi action is supported.

@@ -83,7 +83,7 @@ class DesktopAgent:
                     'notes_folder':str(self.notes),'pending':list(self.pending.values()),'audit':events,
                     'apps':self.catalog.public(),'brain':self.brain.status(),'speech':self.speech.status(),'history':self.history(),'live_windows':windows(),
                     'connections':self.connections.status(),'personal':self.personal.snapshot(),
-                    'capabilities':['web_search','media_control','type_in_app','inspect_app','type_text','click_control','whatsapp_draft','whatsapp_send','whatsapp_call','send_email','status','list_apps','list_windows','window_control','find_files','recent_files','read_file','summarize_file','open_app','open_file','open_folder','open_url','create_note','create_folder','copy_file','move_file','run_workflow']}
+                    'capabilities':['web_search','play_youtube','media_control','type_in_app','inspect_app','type_text','click_control','whatsapp_draft','whatsapp_send','whatsapp_call','whatsapp_file','send_email','status','list_apps','list_windows','window_control','find_files','recent_files','read_file','summarize_file','open_app','open_file','open_folder','open_url','create_note','create_folder','copy_file','move_file','run_workflow']}
 
     def validate(self,tool,params):
         if not isinstance(params,dict): raise ValueError('Invalid tool parameters')
@@ -97,6 +97,7 @@ class DesktopAgent:
             if kind not in {'task','memory'}:raise ValueError('Unsupported personal list')
             return {'kind':kind}
         if tool=='web_search':return {'query':text('query',500),'engine':'youtube' if params.get('engine')=='youtube' else 'google'}
+        if tool=='play_youtube':return {'query':text('query',300)}
         if tool=='media_control':
             action=text('action',30)
             if action not in {'volume_up','volume_down','mute','play_pause','next_track','previous_track'}:raise ValueError('Unsupported media action')
@@ -104,7 +105,7 @@ class DesktopAgent:
         if tool=='type_in_app':return {'window':text('window',200),'text':text('text',10000)}
         if tool=='inspect_app':return {'window':self.interaction.target(text('window',300))['id']}
         if tool in {'type_text','click_control'}:return self.interaction.validate(params,tool=='type_text')
-        if tool in {'whatsapp_draft','whatsapp_send','whatsapp_call'}:
+        if tool in {'whatsapp_draft','whatsapp_send','whatsapp_call','whatsapp_file'}:
             recipient=normalize_recipient(text('number',100),params.get('country_code','91')) if params.get('resolved') is not True else text('number',100)
             contact=None if params.get('resolved') is True else self.personal.contact(recipient)
             if contact:recipient=contact.get('whatsapp_name') or contact.get('phone') or contact['name']
@@ -116,6 +117,11 @@ class DesktopAgent:
             if tool=='whatsapp_send':
                 if not isinstance(params.get('text'),str) or not params['text'].strip():raise ValueError('Enter a message to send, or use Review voice call to call without a message.')
                 result['text']=text('text',10000)
+            if tool=='whatsapp_file':
+                file=self.resolve(text('path',1000))
+                if not file.is_file():raise ValueError('Choose an existing file in an enabled folder')
+                if file.stat().st_size>100_000_000:raise ValueError('WhatsApp file sharing is limited to 100 MB')
+                result['path']=str(file);result['filename']=file.name
             return result
         if tool=='send_email':
             account=self.connections.status()['email']
@@ -189,7 +195,7 @@ class DesktopAgent:
 
     def needs_review(self,tool,params,remote=False):
         if tool=='run_workflow':return any(self.needs_review(s['tool'],s['params'],remote) for s in params['steps'])
-        return tool in {'type_text','click_control','whatsapp_draft','whatsapp_send','whatsapp_call','send_email','type_in_app','create_note','create_folder','copy_file','move_file'} or (tool=='window_control' and params['operation']=='close') or (remote and tool not in {'status','find_files','recent_files','list_apps'})
+        return tool in {'type_text','click_control','whatsapp_draft','whatsapp_send','whatsapp_call','whatsapp_file','send_email','type_in_app','create_note','create_folder','copy_file','move_file'} or (tool=='window_control' and params['operation']=='close') or (remote and tool not in {'status','find_files','recent_files','list_apps'})
 
     def decide(self,aid,approve):
         with self.lock:
@@ -220,6 +226,19 @@ class DesktopAgent:
                 prefix='https://www.youtube.com/results?search_query=' if p['engine']=='youtube' else 'https://www.google.com/search?q='
                 if not webbrowser.open(prefix+quote_plus(p['query'])):raise ValueError('No browser accepted the search')
                 result={'message':'Opened '+p['engine'].title()+' search for '+p['query']}
+            elif tool=='play_youtube':
+                try:
+                    from yt_dlp import YoutubeDL
+                    with YoutubeDL({'quiet':True,'no_warnings':True,'extract_flat':'in_playlist','skip_download':True}) as ydl:
+                        listing=ydl.extract_info('ytsearch1:'+p['query'],download=False)
+                except Exception as exc:
+                    raise ValueError('YouTube song lookup failed. Check the internet connection and try a shorter title.') from exc
+                entry=(listing.get('entries') or [None])[0]
+                url=(entry.get('webpage_url') or ('https://www.youtube.com/watch?v='+entry['id'] if entry and entry.get('id') else None)) if entry else None
+                found={'title':entry.get('title') if entry else None,'url':url}
+                if not url or not url.startswith('https://www.youtube.com/watch?v='):raise ValueError('YouTube returned no playable song page')
+                if not webbrowser.open(url):raise ValueError('No browser accepted the YouTube player URL')
+                result={'message':'Opened YouTube player for '+(found.get('title') or p['query'])+'. Check the player to confirm playback.','url':url,'title':found.get('title'),'playback_confirmed':False}
             elif tool=='media_control':result=media_control(p['action'])
             elif tool=='type_in_app':
                 inspection=self.interaction.inspect(p['window']);editors=[e for e in inspection['controls'] if e['type']=='Edit' or e['type']=='Document' and e.get('editable')]
@@ -228,6 +247,7 @@ class DesktopAgent:
             elif tool=='whatsapp_draft':
                 self.whatsapp.open_contact(p['number']);result={'message':'Opened chat for '+p['number']+'. No message was sent.'+ (' Draft: '+p['text'] if p['text'] else '')}
             elif tool in {'whatsapp_send','whatsapp_call'}:result=self.whatsapp.action(p['number'],p.get('text'),p.get('video',False))
+            elif tool=='whatsapp_file':result=self.whatsapp.send_file(p['number'],p['path'])
             elif tool=='send_email':result=self.connections.email(p['to'],p['subject'],p['body'])
             elif tool=='status':
                 disk=shutil.disk_usage(self.roots[0]); result={'computer':platform.node(),'system':platform.platform(),'cpu_count':os.cpu_count(),'disk_free_gb':round(disk.free/1024**3,1),'enabled_folders':[str(p) for p in self.roots]}
@@ -339,10 +359,16 @@ class DesktopAgent:
             if match:return {'status':'succeeded','result':self.personal.forget_memory(match[1])}
         m=re.match(r'(?:inspect|show controls (?:in|for))\s+(.+)',text,re.I)
         if m:return run('inspect_app',{'window':m[1]})
-        m=re.match(r'(?:send (?:a )?(?:whatsapp )?message to|message|whatsapp)\s+(.+?)(?:\s+saying\s+|:\s*)(.+)',text,re.I|re.S)
+        m=re.match(r"(?:send|share)\s+(?:the )?(?:file )?[\"']?(.+)[\"']?\s+(?:to|with)\s+(.+?)(?:\s+(?:on|via|using|over)\s+whatsapp)?[.!?]*$",text,re.I)
+        if m and not re.search(r'\bmessage\b',text,re.I):
+            candidate=m[1].strip().strip('"\'')
+            try:is_file=self.resolve(candidate).is_file()
+            except ValueError:is_file=False
+            if is_file or Path(candidate).is_absolute() or Path(candidate).suffix:return run('whatsapp_file',{'path':candidate,'number':m[2].strip(' .!?')})
+        m=re.match(r'(?:send (?:a )?(?:whatsapp )?message to|message|whatsapp)\s+(.+?)(?:\s+(?:saying|that)\s+|:\s*)(.+)',text,re.I|re.S)
         if m:return run('whatsapp_send',{'number':m[1].strip(),'text':m[2]})
-        m=re.match(r'(?:(video) call|call|whatsapp call|phone)\s+(.+?)(?:\s+(?:on|in|using|via) whatsapp)?$',text,re.I)
-        if m:return run('whatsapp_call',{'number':m[2].strip(),'video':bool(m[1])})
+        m=re.match(r'(?:(?:make|start)\s+(?:a\s+)?(?:(video|voice|audio)\s+)?(?:whatsapp\s+)?call(?:\s+(?:to|with))?|(?:(video)\s+)?call(?:\s+(?:to|with))?|whatsapp\s+(?:(video)\s+)?call(?:\s+(?:to|with))?|phone)\s+(.+?)(?:\s+(?:on|in|using|via|over) whatsapp)?[.!?]*$',text,re.I)
+        if m:return run('whatsapp_call',{'number':m[4].strip(' .!?'),'video':any((part or '').casefold()=='video' for part in m.groups()[:3])})
         m=re.match(r'type\s+(.+?)\s+(?:in|into)\s+(.+)$',text,re.I|re.S)
         if m:return run('type_in_app',{'text':m[1].strip('"'),'window':m[2]})
         if low in {'what time is it','time','what is the date','date','today'}:
@@ -350,8 +376,9 @@ class DesktopAgent:
             return {'status':'succeeded','result':{'message':datetime.now().strftime('%A, %d %B %Y, %I:%M %p')}}
         m=re.match(r'(?:calculate|compute)\s+(.+)',text,re.I)
         if m:return {'status':'succeeded','result':calculate(m[1])}
-        media={'volume up':'volume_up','turn up the volume':'volume_up','volume down':'volume_down','turn down the volume':'volume_down','mute':'mute','mute volume':'mute','pause music':'play_pause','resume music':'play_pause','play music':'play_pause','play songs':'play_pause','pause the music':'play_pause','play pause':'play_pause','next song':'next_track','previous song':'previous_track'}
+        media={'play':'play_pause','resume':'play_pause','pause':'play_pause','pause music':'play_pause','volume up':'volume_up','turn up the volume':'volume_up','volume down':'volume_down','turn down the volume':'volume_down','mute':'mute','mute volume':'mute','pause the music':'play_pause','play pause':'play_pause','next song':'next_track','previous song':'previous_track'}
         if low in media:return run('media_control',{'action':media[low]})
+        if low in {'play music','start music','play songs','put on some music'}:return run('play_youtube',{'query':'popular music mix'})
         m=re.match(r'(?:add (?:a )?task|todo|remember to)\s+(.+)',text,re.I)
         if m:return run('personal_task',{'name':m[1]})
         if low in {'my tasks','list tasks','show tasks','to do list'}:return run('personal_list',{'kind':'task'})
@@ -362,19 +389,18 @@ class DesktopAgent:
         if low in {'what do you remember','my memories','show memory'}:return run('personal_list',{'kind':'memory'})
         m=re.match(r'email\s+(\S+)\s+subject:\s*(.+?)\s+body:\s*(.+)',text,re.I|re.S)
         if m:return run('send_email',{'to':m[1],'subject':m[2],'body':m[3]})
-        if low in {'hello','hi','hey'}:return {'status':'succeeded','result':{'message':'I can open your installed apps, manage windows, find and read documents, organize files with review, and answer questions with local AI. Tell me what you want done.'}}
-        if low in {'what can you do','help','capabilities'}:return {'status':'succeeded','result':{'message':'Reviewed WhatsApp messages/calls by international number; email sending through your connected account; inspected app controls and verified text entry; installed-app launching; focus/minimize/maximize/close windows; filename search; recent files; PDF, DOCX and text reading; local AI summaries and questions; website launching; new notes/folders; reviewed copy/move operations; multi-app workflows; paired phone control. Try “open Chrome and WhatsApp”, “show my windows”, or ask a question.'}}
+        if low in {'hello','hi','hey'}:return {'status':'succeeded','result':{'message':'I can open and control your apps, place reviewed WhatsApp voice/video calls, send reviewed WhatsApp messages and files, play YouTube songs, control active music, search the web, and help with your files and interview preparation. Tell me what you want done.'}}
+        if low in {'what can you do','help','capabilities'}:return {'status':'succeeded','result':{'message':'Open and control Windows apps; place reviewed WhatsApp voice/video calls; send reviewed WhatsApp messages and files; send email through a connected account; play songs on YouTube or control an active Windows media session; type into inspected apps; search and open files; read PDF, DOCX and text; summarize documents with local AI; search the web; and prepare for placements and interviews. Try “call a contact on WhatsApp”, “share C:\\path\\to\\resume.pdf with a contact on WhatsApp”, “play [song and artist]”, “open Chrome and WhatsApp”, or “find my resume”.'} }
         if low in {'apps','my apps','list apps','show apps','show my apps','installed apps','list installed apps'}:return run('list_apps')
         if low in {'windows','show windows','show my windows','list windows',"what is open","what's open","what apps are running"}:return run('list_windows')
         if any(x in low for x in ['computer status','system status','disk space','device status']):return run('status')
         if re.search(r'\b(recent|latest) files\b',low):return run('recent_files')
         m=re.match(r'(focus|switch to|minimize|maximize|restore|close)\s+(.+)',text,re.I)
         if m:return run('window_control',{'window':m[2],'operation':'focus' if m[1].lower()=='switch to' else m[1].lower()})
-        m=re.fullmatch(r'play\s+(.+?)(?:\s+on youtube)?',text,re.I)
+        m=re.fullmatch(r'(?:play|find and play|put on)\s+(.+?)(?:\s+on youtube)?',text,re.I)
         if m:
-            response=run('web_search',{'query':m[1],'engine':'youtube'})
-            if response.get('status')=='succeeded':response['result']['message']='Opened YouTube results for '+m[1]+'. Choose a result to start playback; no song playback is confirmed.'
-            return response
+            if m[1].casefold() in {'music','songs','some music'}:return run('media_control',{'action':'play_pause'})
+            return run('play_youtube',{'query':m[1]})
         m=re.match(r'(?:search youtube for|youtube)\s+(.+)',text,re.I)
         if m:return run('web_search',{'query':m[1],'engine':'youtube'})
         m=re.match(r'(?:search (?:the )?web for|google|search online for|search for|search)\s+(.+)',text,re.I)

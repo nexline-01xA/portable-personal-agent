@@ -30,4 +30,4 @@ def media_control(action):
     user32=ctypes.windll.user32
     user32.keybd_event.argtypes=[wintypes.BYTE,wintypes.BYTE,wintypes.DWORD,ctypes.c_size_t]
     user32.keybd_event(keys[action],0,0,0);user32.keybd_event(keys[action],0,2,0)
-    return {'message':'Sent '+action.replace('_',' ')+' to Windows. The active media app controls playback.'}
+    return {'message':{'play_pause':'Toggled the active Windows media session. Check the player to confirm playback.','next_track':'Skipped to the next track in the active Windows media session.','previous_track':'Returned to the previous track in the active Windows media session.','mute':'Toggled Windows mute.','volume_up':'Raised Windows volume.','volume_down':'Lowered Windows volume.'}[action],'accepted':True,'verified':False}

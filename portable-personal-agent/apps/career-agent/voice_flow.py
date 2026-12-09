@@ -21,7 +21,7 @@ def outcome(response):
 
 # Only reversible exact app-launch phrases bypass a low ASR score.
 DIRECT_APPS=re.compile(r'^(?:open|launch|start) (?:file explorer|windows explorer|explorer|files|whatsapp|chrome|google chrome|notepad|calculator|microsoft edge)$',re.I)
-REVIEW_COMMUNICATION=re.compile(r'^(?:call|video call|whatsapp call|phone|message|send (?:a )?(?:whatsapp )?message to)\s+.+$',re.I)
+REVIEW_COMMUNICATION=re.compile(r'^(?:(?:call|video call|whatsapp (?:video )?call|phone|message)\s+.+|(?:make|start)\s+(?:a\s+)?(?:(?:video|voice|audio)\s+)?(?:whatsapp\s+)?(?:(?:video|voice|audio)\s+)?call(?:\s+(?:to|with))?\s+.+|(?:send|share)\s+.+\s+(?:to|with)\s+.+)$',re.I)
 class VoiceSession:
     def __init__(self,desktop):self.desktop=desktop;self.pending=None
     def dispatch(self,result):
@@ -43,9 +43,10 @@ class VoiceSession:
         response=self.desktop.command(text)
         if response.get('status')=='pending':
             action=response['action'];p=action['params'];tool=action['tool'];recipient=p.get('number','')
-            if tool in {'whatsapp_call','whatsapp_send'} and len(str(p.get('text','')))<=160:
+            if tool in {'whatsapp_call','whatsapp_send','whatsapp_file'} and len(str(p.get('text','')))<=160:
                 phrase=('confirm call to ' if tool=='whatsapp_call' else 'confirm message to ')+recipient
+                if tool=='whatsapp_file':phrase='confirm share '+p.get('filename','the file')+' with '+recipient
                 self.pending={'id':action['id'],'phrase':phrase}
-                details=('Video call' if p.get('video') else 'Voice call')+' to '+recipient if tool=='whatsapp_call' else 'Message to '+recipient+': '+p['text']
+                details=('Video call' if p.get('video') else 'Voice call')+' to '+recipient if tool=='whatsapp_call' else ('File '+p.get('filename','')+' to '+recipient if tool=='whatsapp_file' else 'Message to '+recipient+': '+p['text'])
                 response=dict(response,voice_review=details+'. Say Hey Computer, '+phrase+'. Or say Hey Computer, cancel action.')
         return response

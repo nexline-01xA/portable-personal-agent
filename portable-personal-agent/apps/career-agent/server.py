@@ -159,7 +159,7 @@ def handler(app):
             return True
         def do_GET(self):
             if not self.allowed(auth=self.path.startswith('/api/')): return
-            if self.path=='/health':self.send(200,{'application':'waypoint','status':'ready','version':'2026.12.01'})
+            if self.path=='/health':self.send(200,{'application':'waypoint','status':'ready','version':'2026.12.10'})
             elif self.path=='/api/state': self.send(200,app.state())
             elif self.path=='/api/export': self.send(200,app.store.read())
             elif self.path in ['/','/app.js','/device.js','/speech.js','/connect.js','/voice.js','/style.css']:
