@@ -2,7 +2,8 @@
 import re
 def clean_command(text):
     value=text.strip()
-    value=re.sub(r'^(?:hey[ ,.!]*)?(?:waypoint|way point|wait point|computer)[ ,.!:]*','',value,flags=re.I)
+    value=re.sub(r'^(?:hey[ ,.!]*)?(?:waypoint|way\s*point|wait\s*point|computer|point)[ ,.!:]*','',value,flags=re.I)
+    value=re.sub(r'^((?:video\s+call|whatsapp(?:\s+video)?\s+call|call|phone))\s*[,;:]\s*',r'\1 ',value,flags=re.I)
     return value.strip().rstrip('.!?')
 def outcome(response):
     status=response.get('status')

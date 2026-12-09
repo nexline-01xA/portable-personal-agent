@@ -328,7 +328,8 @@ class DesktopAgent:
         return result
 
     def route(self,message,actor='This computer',remote=False):
-        text=re.sub(r'^(?:(?:hey )?waypoint[, ]+|can you |could you |would you |please )+','',message,flags=re.I).strip()
+        text=re.sub(r'^(?:(?:hey\s+)?(?:waypoint|way\s+point|wait\s+point|computer|assistant|point)[, ]+|can you\s+|could you\s+|would you\s+|please\s+)+','',message,flags=re.I).strip()
+        text=re.sub(r'^((?:video\s+call|whatsapp(?:\s+video)?\s+call|call|phone))\s*[,;:]\s*',r'\1 ',text,flags=re.I)
         text=re.sub(r'\s+(?:please|for me)[.!?]*$','',text,flags=re.I).strip()
         low=text.lower().rstrip('.!?')
         if re.match(r'^(open|launch|start|search|find|google|mute|volume)\b',text,re.I):

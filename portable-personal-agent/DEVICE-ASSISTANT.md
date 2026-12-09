@@ -10,7 +10,7 @@ Use the simple Assistant page or the paired phone browser:
 - `Share "<enabled folder>\resume.pdf" with "Contact Name" on WhatsApp` — shares one file from an enabled folder. Files over 100 MB and paths outside the enabled folders are rejected. Review the recipient and filename before approving.
 - `Play Blinding Lights by The Weeknd` — looks up one YouTube result and opens its player. `Play music` opens a popular mix. `Pause`, `Resume`, `Next song`, and `Previous song` control the active Windows media player.
 
-Install YouTube lookup support with `Setup-All.cmd` on a fresh PC. Calls and sends require WhatsApp Desktop signed in and accessible. Pending actions now appear in a separate review card directly above the command box so Confirm stays visible without scrolling the conversation. A successful action means the app control was invoked, not that a person answered, a message/file was delivered, or audio played. Always-on microphone listening is off; Dictate is user-started.
+Install YouTube lookup support with `Setup-All.cmd` on a fresh PC. Calls and sends require WhatsApp Desktop signed in and accessible. Pending actions now appear in a separate review card directly above the command box so Confirm stays visible without scrolling the conversation. Dictation now strips common wake-word transcription errors such as “Point, call…” and routes the call directly instead of passing it to the model planner. A successful action means the app control was invoked, not that a person answered, a message/file was delivered, or audio played. Always-on microphone listening is off; Dictate is user-started.
 
 ## December 3 calling repair
 

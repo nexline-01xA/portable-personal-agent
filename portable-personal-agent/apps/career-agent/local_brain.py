@@ -62,10 +62,10 @@ class LocalBrain:
         context='Installed apps: '+', '.join(a['name'] for a in apps)+'\nEnabled folders: '+json.dumps(roots)
         messages=[{'role':'system','content':system+'\n'+context}]+history[-4:]+[{'role':'user','content':message}]
         result=json.loads(self.complete(messages,True,450))
-        if not isinstance(result,dict):raise ValueError('Model returned an invalid plan')
+        if not isinstance(result,dict):raise ValueError('I could not understand that computer request. Try a short command such as “call a contact on WhatsApp”.')
         if 'reply' in result and isinstance(result['reply'],str):return {'reply':result['reply'][:6000]}
         steps=result.get('steps')
-        if not isinstance(steps,list) or not 1<=len(steps)<=4:raise ValueError('Model returned an invalid plan')
+        if not isinstance(steps,list) or not 1<=len(steps)<=4:raise ValueError('I could not understand that computer request. Try a short command such as “call a contact on WhatsApp”.')
         return {'steps':steps}
     def stop(self):
         self.ollama.stop()
