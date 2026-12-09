@@ -7,15 +7,51 @@ import re
 import time
 from collections import deque
 
+def element_identity(element):
+    try:
+        runtime_id=tuple(element.element_info.runtime_id or [])
+        if runtime_id:return runtime_id
+        info=element.element_info;rect=element.rectangle();parent=element.parent()
+        parent_info=parent.element_info if parent else None
+        return ('no-runtime-id',info.process_id,info.control_type,info.automation_id,info.name,
+                rect.left,rect.top,rect.right,rect.bottom,
+                tuple(parent_info.runtime_id or []) if parent_info else (),
+                parent_info.control_type if parent_info else '',parent_info.name if parent_info else '')
+    except Exception:return ('wrapper',id(element))
+
 def accessible_elements(root,limit=2000):
-    """Walk once per runtime identity; WebView wrapper trees may contain cycles."""
-    queue=deque(root.children());seen=set();result=[]
-    while queue and len(seen)<limit:
+    """Traverse WebView containers even when only actionable leaves have IDs."""
+    queue=deque(root.children());seen=set();result=[];visited=0
+    while queue and visited<limit:
         element=queue.popleft()
+        visited+=1
         identity=tuple(element.element_info.runtime_id or [])
         if not identity:
-            # A stale provider node can disappear during activation. Never use
-            # it as an action target, but keep inspecting its live siblings.
+            # Microsoft Edge WebView containers can omit RuntimeId. Traverse
+            # those containers to reach their children, but never return them
+            # as action targets. A structural key prevents cycles.
+            info=None
+            try:
+                info=element.element_info;rect=element.rectangle();parent=element.parent()
+                parent_info=parent.element_info if parent else None
+                identity=('container',info.process_id,info.control_type,info.automation_id,info.name,
+                          rect.left,rect.top,rect.right,rect.bottom,
+                          tuple(parent_info.runtime_id or []) if parent_info else (),
+                          parent_info.control_type if parent_info else '',parent_info.name if parent_info else '')
+            except Exception:
+                identity=('container',id(element))
+            if identity in seen:continue
+            seen.add(identity)
+            try:
+                # Some WebView controls (notably Search/Edit and icon Buttons)
+                # have no RuntimeId. Keep them as targets only when they are
+                # visible actionable leaves; no-id layout containers are only
+                # traversed.
+                if info is not None and info.control_type in {'Edit','ComboBox','Button','TabItem','Text','ListItem','DataItem'} and element.is_visible():
+                    result.append(element)
+            except Exception:pass
+            try:queue.extend(element.children())
+            except Exception:pass
             continue
         if identity in seen:continue
         seen.add(identity)
@@ -39,16 +75,51 @@ def contact_row_label(value,recipient):
     if not label.startswith(name+' '):return False
     return bool(re.match(r'^(?:\d{1,2}/\d{1,2}/\d{2,4}|\d{1,2}:\d{2}(?:\s*[ap]m)?|today|yesterday|monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?:\s|$)',label[len(name)+1:]))
 
-def search_fields(elements):
-    fields=[e for e in elements if e.element_info.control_type=='Edit' and re.search(r'search.*(?:chat|name)|search or start',e.window_text(),re.I)]
+def search_fields(elements,bounds=None):
+    fields=[e for e in elements if e.element_info.control_type in {'Edit','ComboBox'} and e.is_enabled() and
+            (re.search(r'search.*(?:chat|name)|search or start',e.window_text(),re.I) or normalized(e.window_text()) in {'search','search chats','search people'})]
     if fields:return fields
     # A populated WebView search field has its current value as its name.
     # Bind it to the chat-list pane and above its grid, never the message editor.
     dividers=[e for e in elements if e.element_info.control_type=='Button' and normalized(e.window_text())=='resize the chat list panel']
     grids=[e for e in elements if e.element_info.control_type=='DataGrid']
-    if len(dividers)!=1 or not grids:return []
-    edge=dividers[0].rectangle().left;top=min(e.rectangle().top for e in grids)
-    return [e for e in elements if e.element_info.control_type=='Edit' and e.rectangle().right<=edge and e.rectangle().bottom<=top]
+    if len(dividers)==1 and grids:
+        edge=dividers[0].rectangle().left;top=min(e.rectangle().top for e in grids)
+        fields=[e for e in elements if e.element_info.control_type in {'Edit','ComboBox'} and e.is_enabled() and e.rectangle().right<=edge and e.rectangle().bottom<=top]
+        if fields:return fields
+    # Current WhatsApp builds can expose the search bar as an unnamed Edit
+    # above the chat list, with no DataGrid/resize-divider automation names.
+    # Bound the fallback to that left-pane header region and require uniqueness.
+    if bounds is not None:
+        left,top,width,height=bounds.left,bounds.top,bounds.width(),bounds.height()
+        candidates=[]
+        for element in elements:
+            if element.element_info.control_type not in {'Edit','ComboBox'} or not element.is_enabled():continue
+            rect=element.rectangle()
+            if (rect.left>=left+width*.04 and rect.right<=left+width*.48 and
+                rect.top>=top+height*.07 and rect.top<=top+height*.36 and
+                rect.width()>=width*.18 and rect.height()<=70):candidates.append(element)
+        if len(candidates)==1:return candidates
+    return []
+
+def search_buttons(elements):
+    names={'search','search chats','search in chats','search or start a new chat'}
+    return [e for e in elements if e.element_info.control_type in {'Button','TabItem'} and e.is_visible() and e.is_enabled() and
+            (normalized(e.window_text()) in names or re.fullmatch(r'search(?: chats)?(?: button)?',normalized(e.window_text())))]
+
+def press_control(element):
+    try:element.iface_invoke.Invoke()
+    except Exception:element.click_input()
+
+def current_value(element):
+    try:
+        value=element.iface_value.CurrentValue
+        return value if isinstance(value,str) else None
+    except Exception:
+        try:
+            value=element.window_text()
+            return value if value and normalized(value) not in {'search','search chats','search people'} else None
+        except Exception:return None
 def header_matches(elements,button,recipient):
     rect=button.rectangle();found=[]
     for element in elements:
@@ -79,15 +150,48 @@ class WhatsAppAdapter:
                 time.sleep(.3)
             existing=[e for e in elements if e.element_info.control_type=='Button' and e.is_enabled() and (call_label(e.window_text()) or normalized(e.window_text()) in {'video call','call','start call'})]
             if any(header_matches(elements,b,recipient) for b in existing):return
-            fields=search_fields(elements)
+            fields=search_fields(elements,bounds)
+            if len(fields)!=1:
+                # New WhatsApp builds can hide chat search behind the Chats
+                # tab or a search icon. Open only a unique, named control.
+                chats=[e for e in elements if e.element_info.control_type in {'Button','TabItem'} and e.is_visible() and e.is_enabled() and normalized(e.window_text())=='chats']
+                if len(chats)==1:
+                    try:press_control(chats[0])
+                    except Exception:pass
+                    deadline=time.monotonic()+2
+                    while time.monotonic()<deadline:
+                        time.sleep(.2);elements=self.elements(root);bounds=root.rectangle();fields=search_fields(elements,bounds)
+                        if len(fields)==1:break
+                if len(fields)!=1:
+                    buttons=search_buttons(elements)
+                    if len(buttons)==1:
+                        try:press_control(buttons[0])
+                        except Exception:pass
+                        deadline=time.monotonic()+2
+                        while time.monotonic()<deadline:
+                            time.sleep(.2);elements=self.elements(root);bounds=root.rectangle();fields=search_fields(elements,bounds)
+                            if len(fields)==1:break
             if len(fields)!=1:raise ValueError('WhatsApp chat search is unavailable. Open the Chats tab and retry.')
             search=fields[0]
             try:search.iface_value.SetValue(recipient)
-            except Exception:raise ValueError('WhatsApp search does not support accessible text entry in this version.') from None
+            except Exception:
+                # Some WhatsApp WebView search boxes expose focus but not the
+                # Value pattern. Type only after Windows confirms that this
+                # exact, unique search box owns keyboard focus.
+                try:
+                    search.set_focus()
+                    for _ in range(10):
+                        if search.has_keyboard_focus():break
+                        time.sleep(.1)
+                    if not search.has_keyboard_focus():raise ValueError('Search did not receive focus')
+                    from pywinauto.keyboard import send_keys
+                    send_keys('^a');send_keys(recipient,with_spaces=True)
+                except Exception:raise ValueError('WhatsApp search does not support verified text entry in this version.') from None
             deadline=time.monotonic()+8;unique={}
             while time.monotonic()<deadline:
                 time.sleep(.4)
-                if search.iface_value.CurrentValue!=recipient:raise ValueError('WhatsApp search changed while selecting the contact. No call was made.')
+                value=current_value(search)
+                if value and value!=recipient:raise ValueError('WhatsApp search changed while selecting the contact. No call was made.')
                 matches=[]
                 for element in self.elements(root):
                     if element.element_info.control_type=='DataItem' and bool(element.element_info.element.CurrentIsKeyboardFocusable) and contact_row_label(element.window_text(),recipient):
@@ -104,7 +208,7 @@ class WhatsAppAdapter:
                         if candidate.element_info.control_type in {'ListItem','Button'}:break
                         candidate=candidate.parent()
                     if candidate.element_info.control_type in {'ListItem','Button'}:matches.append(candidate)
-                unique={tuple(e.element_info.runtime_id):e for e in matches}
+                unique={element_identity(e):e for e in matches}
                 if unique:break
             if len(unique)!=1:raise ValueError('WhatsApp did not return one exact contact named '+recipient+'. Use the full unique name or international number.')
             selected=next(iter(unique.values()))
@@ -117,7 +221,7 @@ class WhatsAppAdapter:
                     if not (selected.is_visible() and selected.is_enabled() and contact_row_label(selected.window_text(),recipient) and bounds.left<=rect.left<rect.right<=bounds.right and bounds.top<=rect.top<rect.bottom<=bounds.bottom):raise ValueError('Contact row changed before opening')
                     rows=[e for e in self.elements(root) if e.element_info.control_type=='DataItem' and bool(e.element_info.element.CurrentIsKeyboardFocusable) and e.rectangle().left==rect.left and e.rectangle().right==rect.right]
                     first=min(rows,key=lambda e:e.rectangle().top) if rows else None
-                    if first is None or tuple(first.element_info.runtime_id)!=tuple(selected.element_info.runtime_id):raise ValueError('Exact contact is not the first search result')
+                    if first is None or element_identity(first)!=element_identity(selected):raise ValueError('Exact contact is not the first search result')
                     # Activate the verified first search result via WhatsApp's
                     # search keyboard navigation, rather than a screen coordinate.
                     search.set_focus()
@@ -125,7 +229,8 @@ class WhatsAppAdapter:
                         if search.has_keyboard_focus():break
                         time.sleep(.1)
                     if not search.has_keyboard_focus():
-                        if search.iface_value.CurrentValue!=recipient:raise ValueError('Search changed before activation')
+                        value=current_value(search)
+                        if value and value!=recipient:raise ValueError('Search changed before activation')
                         search.click_input()
                         for _ in range(10):
                             if search.has_keyboard_focus():break

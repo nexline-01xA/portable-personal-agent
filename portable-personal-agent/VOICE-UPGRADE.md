@@ -2,6 +2,10 @@
 
 ## December 10 — WhatsApp files, calls and songs
 
+- Fixed the general-question fallback: a topic prompt such as `Laniakea` now uses conversational AI instead of being rejected as an invalid computer-action plan. The response comes from the selected local model or connected AI provider.
+- Added Google Maps search and directions commands, plus Google, Maps, and YouTube shortcuts on the simple Assistant page. These open the corresponding browser results; live-page reading and Google-account actions are not implied.
+- WhatsApp chat discovery now traverses no-ID WebView containers, can open the Chats tab or a unique Search control, and uses keyboard entry only after Windows confirms that the unique chat-search field has focus. The exact contact and chat header must still be verified before a reviewed call/send action can proceed.
+
 - Added direct YouTube song lookup: say `play <song> by <artist>` to open the first matching song page, or `play music` to open a popular music mix. YouTube playback depends on browser/network availability and may require pressing Play; Waypoint does not claim it can verify the song is audible. `play`, `pause`, `resume`, `next song`, and `previous song` control the active Windows media session.
 - WhatsApp supports `call <exact contact> on WhatsApp`, `make a WhatsApp call to <contact>`, and `video call <contact>`. It selects an exact contact, verifies the active chat header and call control, then requests the call. Review is required first. Waypoint reports that a call was requested; check WhatsApp to confirm ringing or connection.
 - WhatsApp file sharing supports `share <full file path> with <exact contact> on WhatsApp` or `send <full file path> to <contact>`. The path must be inside an enabled folder and the file must be at most 100 MB. The approval card shows the recipient and filename before the app selects and sends it. The result reports that WhatsApp accepted the send, not that the recipient received it.
