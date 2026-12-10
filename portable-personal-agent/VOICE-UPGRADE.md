@@ -1,5 +1,10 @@
 # Waypoint assistant update — 10 December 2026
 
+## December 10 — use the matching Windows runtime
+
+- Desktop accessibility depends on the bundled `pywin32` bridge for CPython 3.12. Starting the server with Python 3.14 produced a misleading “Run Setup-Desktop-Control.cmd” message even though the dependencies were present.
+- The Windows start and setup commands now explicitly use Python 3.12. With that runtime, Waypoint successfully initializes Windows UI Automation.
+
 ## December 10 — quick launch on Windows and phones
 
 - Type `999` quickly anywhere in Windows to open Waypoint. The new header control turns the global shortcut on or off; the hook observes only the 9 key and does not suppress or store keystrokes. Waypoint must be running.
