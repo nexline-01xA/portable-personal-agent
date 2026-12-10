@@ -72,9 +72,10 @@ class App:
     def __init__(self,store,model='',roots=None):
         self.store=store; self.token=secrets.token_urlsafe(32); self.model=model
         self.desktop=DesktopAgent(store.path,roots or [Path(store.path).parent])
-        self.phone=PhoneGateway(self.desktop)
+        self.phone=PhoneGateway(self.desktop); self.shortcut=None
     def state(self):
         s=self.store.read(); s.update(questions=QUESTIONS,plan=make_plan(s['profile'],s['applications'],s['interviews']),mode='Cloud AI connected' if self.desktop.connections.status()['ai']['configured'] else 'On-device AI' if self.desktop.brain.installed() else 'Direct device tools',desktop=self.desktop.snapshot(),phone=self.phone.snapshot())
+        if self.shortcut:s['shortcut']=self.shortcut.snapshot()
         return s
     def mutate(self,path,b):
         if not isinstance(b,dict): raise ValueError('Expected a JSON object')
@@ -90,6 +91,9 @@ class App:
             if b.get('enabled') is True:self.wake.start()
             elif b.get('enabled') is False:self.wake.disable()
             return {'enabled':self.wake.enabled,'message':self.wake.state}
+        if path=='/api/assistant/shortcut':
+            if not self.shortcut:raise ValueError('Keyboard shortcut is unavailable')
+            return self.shortcut.set_enabled(b.get('enabled'))
         if path=='/api/assistant/voice-command':
             text=clean_text(b,'text',4000,True)
             return self.wake.session.dispatch({'text':text,'needs_review':b.get('needs_review') is True})
@@ -159,13 +163,14 @@ def handler(app):
             return True
         def do_GET(self):
             if not self.allowed(auth=self.path.startswith('/api/')): return
-            if self.path=='/health':self.send(200,{'application':'waypoint','status':'ready','version':'2026.12.10'})
+            if self.path=='/health':self.send(200,{'application':'waypoint','status':'ready','version':'2026.12.10.1'})
+            elif self.path=='/api/assistant/shortcut':self.send(200,app.shortcut.snapshot() if app.shortcut else {'enabled':False,'supported':False,'sequence':'999','message':'Keyboard shortcut unavailable'})
             elif self.path=='/api/state': self.send(200,app.state())
             elif self.path=='/api/export': self.send(200,app.store.read())
-            elif self.path in ['/','/app.js','/device.js','/speech.js','/connect.js','/voice.js','/style.css']:
-                name={'/':'index.html','/app.js':'app.js','/device.js':'device.js','/speech.js':'speech.js','/connect.js':'connect.js','/voice.js':'voice.js','/style.css':'style.css'}[self.path]
+            elif self.path in ['/','/app.js','/device.js','/speech.js','/connect.js','/voice.js','/shortcut.js','/style.css']:
+                name={'/':'index.html','/app.js':'app.js','/device.js':'device.js','/speech.js':'speech.js','/connect.js':'connect.js','/voice.js':'voice.js','/shortcut.js':'shortcut.js','/style.css':'style.css'}[self.path]
                 raw=(ROOT/'static'/name).read_bytes().replace(b'__TOKEN__',app.token.encode())
-                self.send(200,raw,{'/':'text/html; charset=utf-8','/app.js':'text/javascript; charset=utf-8','/device.js':'text/javascript; charset=utf-8','/speech.js':'text/javascript; charset=utf-8','/connect.js':'text/javascript; charset=utf-8','/voice.js':'text/javascript; charset=utf-8','/style.css':'text/css; charset=utf-8'}[self.path])
+                self.send(200,raw,{'/':'text/html; charset=utf-8','/app.js':'text/javascript; charset=utf-8','/device.js':'text/javascript; charset=utf-8','/speech.js':'text/javascript; charset=utf-8','/connect.js':'text/javascript; charset=utf-8','/voice.js':'text/javascript; charset=utf-8','/shortcut.js':'text/javascript; charset=utf-8','/style.css':'text/css; charset=utf-8'}[self.path])
             else: self.send(404,{'error':'Not found'})
         def do_POST(self):
             if not self.allowed(): return
@@ -191,6 +196,9 @@ def main():
     from wake_service import WakeService
     app.wake=WakeService(app.desktop)
     if app.wake.flag.exists():app.wake.start()
+    from keyboard_shortcut import KeyboardShortcut
+    app.shortcut=KeyboardShortcut(f'http://127.0.0.1:{args.port}/#assistant',Path(args.data).resolve().parent/'keyboard-shortcut-disabled')
+    app.shortcut.start()
     def discover_apps():
         try:app.desktop.catalog.refresh()
         except Exception as exc:app.desktop.catalog.error=str(exc)
@@ -204,6 +212,7 @@ def main():
     try: server.serve_forever()
     except KeyboardInterrupt: pass
     finally:
+        app.shortcut.stop()
         app.phone.stop_tunnel();app.desktop.brain.stop();phone_server.shutdown();phone_server.server_close();server.server_close()
 
 if __name__=='__main__': main()

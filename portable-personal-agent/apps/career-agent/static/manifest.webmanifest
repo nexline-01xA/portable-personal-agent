@@ -1,0 +1,24 @@
+{
+  "id": "/",
+  "name": "Waypoint Personal Assistant",
+  "short_name": "Waypoint",
+  "description": "A secure phone companion for your Waypoint personal assistant.",
+  "start_url": "/?source=home-screen",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f6f8f6",
+  "theme_color": "#153f35",
+  "icons": [
+    { "src": "/waypoint.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" },
+    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png", "purpose": "any" }
+  ],
+  "shortcuts": [
+    {
+      "name": "New command",
+      "short_name": "Ask Waypoint",
+      "url": "/?action=command",
+      "icons": [{ "src": "/waypoint.svg", "sizes": "any", "type": "image/svg+xml" }]
+    }
+  ]
+}

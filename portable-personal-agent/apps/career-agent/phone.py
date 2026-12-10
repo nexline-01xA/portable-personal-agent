@@ -126,12 +126,13 @@ class PhoneGateway:
 def phone_handler(gateway):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self,*args):pass
-        def send(self,status,body,ctype='application/json'):
+        def send(self,status,body,ctype='application/json',extra_headers=None):
             raw=json.dumps(body).encode() if ctype=='application/json' else body
             self.send_response(status);self.send_header('Content-Type',ctype);self.send_header('Content-Length',str(len(raw)))
             self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff')
             self.send_header('Referrer-Policy','no-referrer')
             self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+            for name,value in (extra_headers or {}).items():self.send_header(name,value)
             self.end_headers();self.wfile.write(raw)
         def allowed(self):
             local=f'127.0.0.1:{self.server.server_port}'
@@ -143,11 +144,14 @@ def phone_handler(gateway):
             return True
         def do_GET(self):
             if not self.allowed():return
-            assets={'/':'phone.html','/phone.js':'phone.js','/speech.js':'speech.js','/style.css':'style.css'}
-            if self.path in assets:
-                name=assets[self.path];ctype='text/html; charset=utf-8' if name.endswith('.html') else 'text/javascript; charset=utf-8' if name.endswith('.js') else 'text/css; charset=utf-8'
+            path=urlparse(self.path).path
+            assets={'/':'phone.html','/phone.js':'phone.js','/speech.js':'speech.js','/style.css':'style.css','/waypoint.svg':'waypoint.svg','/apple-touch-icon.png':'apple-touch-icon.png'}
+            if path in assets:
+                name=assets[path];ctype='text/html; charset=utf-8' if name.endswith('.html') else 'text/javascript; charset=utf-8' if name.endswith('.js') else 'text/css; charset=utf-8' if name.endswith('.css') else 'image/svg+xml' if name.endswith('.svg') else 'image/png'
                 self.send(200,(ROOT/'static'/name).read_bytes(),ctype)
-            elif self.path=='/health':self.send(200,{'service':'Waypoint phone gateway','pairing_required':True})
+            elif path=='/manifest.webmanifest':self.send(200,(ROOT/'static'/'manifest.webmanifest').read_bytes(),'application/manifest+json; charset=utf-8')
+            elif path=='/service-worker.js':self.send(200,(ROOT/'static'/'service-worker.js').read_bytes(),'text/javascript; charset=utf-8',{'Service-Worker-Allowed':'/'})
+            elif path=='/health':self.send(200,{'service':'Waypoint phone gateway','pairing_required':True})
             else:self.send(404,{'error':'Not found'})
         def do_POST(self):
             if not self.allowed():return

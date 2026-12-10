@@ -5,6 +5,9 @@
 
 @media(min-width:701px){aside{overflow-y:auto}.sidebar-bottom{padding-top:20px}}
 
+#keyboard-shortcut-toggle{font-size:11px;padding:7px 10px;white-space:nowrap}
+@media(max-width:700px){header{gap:8px}#breadcrumb{max-width:34%;overflow:hidden;white-space:nowrap}.mode{display:none}#keyboard-shortcut-toggle{font-size:10px;padding:6px 8px}}
+
 .device-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:22px}.app-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:10px;max-height:480px;overflow:auto;margin:16px 0}.installed-app{border:1px solid var(--line);border-radius:9px;background:white;padding:14px;text-align:left;color:var(--ink)}.installed-app[hidden]{display:none}.installed-app strong,.installed-app small{display:block}.installed-app strong{font-size:13px;margin:7px 0}.installed-app small{font-size:11px;color:var(--muted)}.app-monogram{display:grid;place-items:center;width:30px;height:30px;border-radius:8px;background:var(--pale);color:var(--green);font-weight:700}.assistant-thread{max-height:550px;overflow:auto;margin-bottom:20px}.user-request{background:#175541;color:white;padding:12px 16px;border-radius:10px;margin:18px 0 12px;white-space:pre-wrap}.assistant-response{padding:5px 0 18px;border-bottom:1px solid var(--line)}.assistant-response .file-preview{max-height:260px}.assistant-response .file-results{max-height:280px}
 
 button.recording{background:#b42b38;color:white;border-color:#b42b38;animation:mic-pulse 1s infinite}@keyframes mic-pulse{50%{box-shadow:0 0 0 6px #b42b3822}}

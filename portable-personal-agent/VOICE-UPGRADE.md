@@ -1,5 +1,13 @@
 # Waypoint assistant update — 10 December 2026
 
+## December 10 — quick launch on Windows and phones
+
+- Type `999` quickly anywhere in Windows to open Waypoint. The new header control turns the global shortcut on or off; the hook observes only the 9 key and does not suppress or store keystrokes. Waypoint must be running.
+- The phone companion is now an installable PWA for current Android and iPhone browsers. Android can install from Chrome; on iPhone, open the link in Safari and choose Share → Add to Home Screen. Android launchers may also show a “New command” shortcut when the Waypoint icon is held.
+- A paired phone keeps its device token locally on that phone so the installed app can reopen its session. The service worker caches only the phone UI shell, never command results or tokens; actions still need the computer, network, and phone relay.
+- Phone apps cannot install a system-wide keyboard hook. The phone’s 999 sequence works only while the Waypoint page is open and no text field is focused; the home-screen icon is the normal launch shortcut.
+- The current Cloudflare Quick Tunnel URL is temporary and may change after the computer app restarts. If an installed icon no longer connects, start Phone access again and open the new URL before pairing again.
+
 ## December 10 — WhatsApp files, calls and songs
 
 - Fixed the general-question fallback: a topic prompt such as `Laniakea` now uses conversational AI instead of being rejected as an invalid computer-action plan. The response comes from the selected local model or connected AI provider.
