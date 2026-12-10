@@ -27,8 +27,8 @@ class WakeService:
             for line in process.stdout:
                 if process is not self.process:return
                 if line.strip()=='READY':
-                    self.state='Listening only for Okay Waypoint'
-                    self.indicator('listening','Listening only for “Okay Waypoint”')
+                    self.state='Listening only for Waypoint'
+                    self.indicator('listening','Listening only for “Waypoint”')
                     continue
                 try:
                     payload=json.loads(line)
@@ -36,8 +36,8 @@ class WakeService:
                         self.state='Listening to your command';self.indicator('listening','Speak your command now');continue
                     if payload.get('event')=='idle':
                         if self.state=='Listening to your command':
-                            self.state='Listening only for Okay Waypoint'
-                            self.indicator('listening','Listening only for “Okay Waypoint”')
+                            self.state='Listening only for Waypoint'
+                            self.indicator('listening','Listening only for “Waypoint”')
                         continue
                     self.indicator('processing')
                     self.state='Recognizing your command'

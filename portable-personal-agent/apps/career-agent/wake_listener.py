@@ -18,7 +18,7 @@ threading.Thread(target=watch_parent,daemon=True).start()
 ROOT=Path(__file__).resolve().parent
 SetLogLevel(-1)
 model=Model(str(ROOT/'tools/speech/vosk-model-small-en-us-0.15'))
-WAKE_PHRASES=('okay waypoint','okay way point')
+WAKE_PHRASES=('waypoint',)
 recognizer=KaldiRecognizer(model,16000,json.dumps([*WAKE_PHRASES,'[unk]']))
 audio=queue.Queue(maxsize=100)
 def has_wake_phrase(text):
@@ -36,7 +36,9 @@ with sd.RawInputStream(samplerate=16000,blocksize=1600,channels=1,dtype='int16',
         final=recognizer.AcceptWaveform(data)
         result=json.loads(recognizer.Result() if final else recognizer.PartialResult())
         text=result.get('text',result.get('partial',''))
-        if not has_wake_phrase(text):continue
+        # Partial Vosk hypotheses can briefly guess the wake word from a
+        # single initial sound. Trigger only after a finalized utterance.
+        if not final or not has_wake_phrase(text):continue
         print(json.dumps({'event':'listening'}),flush=True)
         winsound.Beep(880,150)
         chunks=list(preroll);preroll.clear();started=time.monotonic();last=started;heard=True
