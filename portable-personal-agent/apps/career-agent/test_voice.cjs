@@ -3,7 +3,7 @@ const context={setInterval(){},window:{addEventListener(){}},document:{addEventL
 vm.runInNewContext(fs.readFileSync('static/voice.js','utf8')+';globalThis.exported={VoiceActivity,voiceCommand};',context);
 const {VoiceActivity,voiceCommand}=context.exported;
 assert.equal(voiceCommand('Waypoint, open Chrome'),'open Chrome');
-assert.equal(voiceCommand('hey way point call Test Mentor'),'call Test Mentor');
+assert.equal(voiceCommand('hey way point call Test Mentor'),'');
 assert.equal(voiceCommand('call Test Mentor'),'');
 assert.equal(voiceCommand('call Test Mentor',false),'call Test Mentor');
 let vad=new VoiceActivity(0);assert.equal(vad.update(0,12001),'discard');

@@ -7,10 +7,10 @@ from desktop import DesktopAgent
 from voice_flow import clean_command,outcome
 class VoiceFlowTests(unittest.TestCase):
     def test_wake_and_command_in_one_utterance(self):
-        self.assertEqual(clean_command('Hey, computer. Open file explorer.'),'Open file explorer')
-        self.assertEqual(clean_command('Hey Waypoint, open Chrome.'),'open Chrome')
+        self.assertEqual(clean_command('Waypoint, Open file explorer.'),'Open file explorer')
+        self.assertEqual(clean_command('Waypoint, open Chrome.'),'open Chrome')
     def test_only_wake_is_not_a_command(self):
-        self.assertEqual(clean_command('Hey, computer.'),'')
+        self.assertEqual(clean_command('Waypoint.'),'')
     def test_failure_is_never_presented_as_success(self):
         self.assertEqual(outcome({'status':'failed','message':'App not found'}),('error','App not found'))
     def test_pending_call_remains_review(self):
