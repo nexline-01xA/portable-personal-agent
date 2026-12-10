@@ -163,7 +163,7 @@ def handler(app):
             return True
         def do_GET(self):
             if not self.allowed(auth=self.path.startswith('/api/')): return
-            if self.path=='/health':self.send(200,{'application':'waypoint','status':'ready','version':'2026.12.10.1'})
+            if self.path=='/health':self.send(200,{'application':'waypoint','status':'ready','version':'2026.12.10.2'})
             elif self.path=='/api/assistant/shortcut':self.send(200,app.shortcut.snapshot() if app.shortcut else {'enabled':False,'supported':False,'sequence':'999','message':'Keyboard shortcut unavailable'})
             elif self.path=='/api/state': self.send(200,app.state())
             elif self.path=='/api/export': self.send(200,app.store.read())

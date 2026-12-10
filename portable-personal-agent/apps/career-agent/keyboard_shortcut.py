@@ -16,6 +16,7 @@ class KeyboardShortcut:
         self.url = url
         self.disabled_flag = Path(disabled_flag)
         self.enabled = not self.disabled_flag.exists()
+        self.active = False
         self.error = ''
         self._thread: threading.Thread | None = None
         self._thread_id = 0
@@ -24,11 +25,13 @@ class KeyboardShortcut:
     def snapshot(self):
         with self._lock:
             supported = os.name == 'nt'
+            active = bool(self.enabled and supported and self.active)
             return {
                 'enabled': bool(self.enabled and supported),
+                'active': active,
                 'supported': supported,
                 'sequence': '999',
-                'message': self.error or ('Type 999 quickly to open Waypoint' if self.enabled and supported else 'Keyboard shortcut is off'),
+                'message': self.error or ('Type 999 quickly to open Waypoint' if active else 'Starting the Windows keyboard shortcut' if self.enabled and supported else 'Keyboard shortcut is off'),
             }
 
     def start(self):
@@ -38,6 +41,7 @@ class KeyboardShortcut:
             if self._thread and self._thread.is_alive():
                 return self.snapshot()
             self.error = ''
+            self.active = False
             self._thread = threading.Thread(target=self._listen, name='Waypoint-999-shortcut', daemon=True)
             self._thread.start()
         return self.snapshot()
@@ -52,6 +56,7 @@ class KeyboardShortcut:
             else:
                 self.disabled_flag.parent.mkdir(parents=True, exist_ok=True)
                 self.disabled_flag.write_text('disabled', encoding='utf-8')
+                self.active = False
                 if self._thread_id:
                     ctypes.windll.user32.PostThreadMessageW(self._thread_id, 0x0012, 0, 0)
                 self._thread = None
@@ -63,6 +68,7 @@ class KeyboardShortcut:
     def stop(self):
         with self._lock:
             self.enabled = False
+            self.active = False
             if self._thread_id and os.name == 'nt':
                 ctypes.windll.user32.PostThreadMessageW(self._thread_id, 0x0012, 0, 0)
             self._thread = None
@@ -158,8 +164,11 @@ class KeyboardShortcut:
             with self._lock:
                 self.error = f'Windows keyboard hook failed ({ctypes.get_last_error()})'
                 self.enabled = False
+                self.active = False
                 self._thread_id = 0
             return
+        with self._lock:
+            self.active = True
         try:
             while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
                 user32.TranslateMessage(ctypes.byref(msg))
@@ -167,4 +176,5 @@ class KeyboardShortcut:
         finally:
             user32.UnhookWindowsHookEx(hook)
             with self._lock:
+                self.active = False
                 self._thread_id = 0

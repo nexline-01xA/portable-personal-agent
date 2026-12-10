@@ -23,7 +23,7 @@ function renderShortcut() {
   shortcutButton.setAttribute('aria-pressed', String(shortcutState.enabled));
   shortcutButton.textContent = !shortcutState.supported
     ? '999 shortcut · Windows only'
-    : `999 shortcut · ${shortcutState.enabled ? 'on' : 'off'}`;
+    : `999 shortcut · ${shortcutState.enabled ? (shortcutState.active ? 'ready' : 'starting') : 'off'}`;
   shortcutButton.title = shortcutState.message;
 }
 
