@@ -31,17 +31,21 @@ def normalize(text):
 def has_wake_phrase(text):
     words=normalize(text)
     return any(words==phrase or words.startswith(phrase+' ') for phrase in WAKE_PHRASES)
-def confirms_wake(frames):
-    # Require the complete phrase from an unconstrained recognizer too. The
-    # grammar is only a candidate detector and cannot wake on "W" or "Waypoint".
+def confirms_wake(frames,candidate=False):
+    # Confirm the complete phrase with normal English recognition. The grammar
+    # can miss the phrase when its trailing [unk] token wins, so it is only a
+    # candidate detector; neither "W" nor bare "Waypoint" can activate it.
     validator.Reset()
     for frame in frames:validator.AcceptWaveform(frame)
     result=json.loads(validator.FinalResult())
     words=normalize(result.get('text','')).split()
-    if len(words)<2 or tuple(words[:2]) not in {('okay','waypoint'),('ok','waypoint')}:return False,''
-    recognized=[item for item in result.get('result',[]) if item.get('word')][:2]
-    confirmed=len(recognized)==2 and all(float(item.get('conf',0))>=0.35 for item in recognized)
-    return confirmed,' '.join(words)
+    if len(words)<2 or words[0] not in {'okay','ok'}:return False,''
+    if words[1]=='waypoint':return True,' '.join(words)
+    # The small English model sometimes spells the name as two words. Accept
+    # that spelling only when the constrained recognizer also heard the full
+    # two-word wake phrase.
+    if candidate and len(words)>2 and words[1:3]==['way','point']:return True,' '.join(words)
+    return False,''
 def receive(data,frames,timing,status):
     try:
         samples=np.frombuffer(data,dtype='<i2')
@@ -78,8 +82,7 @@ with sd.RawInputStream(samplerate=capture_rate,blocksize=max(1,capture_rate//10)
         # single initial sound. Trigger only after a finalized utterance.
         if not final:continue
         candidate_audio=list(utterance);utterance.clear()
-        if not has_wake_phrase(text):continue
-        confirmed,confirmed_text=confirms_wake(candidate_audio)
+        confirmed,confirmed_text=confirms_wake(candidate_audio,has_wake_phrase(text))
         if not confirmed:continue
         print(json.dumps({'event':'listening'}),flush=True)
         winsound.Beep(880,150)
@@ -93,7 +96,7 @@ with sd.RawInputStream(samplerate=capture_rate,blocksize=max(1,capture_rate//10)
             rms=float(np.sqrt(np.mean((np.frombuffer(data,dtype='<i2').astype(float)/32768)**2)))
             if rms>command_threshold:heard=True;last=time.monotonic()
             if heard and time.monotonic()-last>1.8:break
-            if not heard and time.monotonic()-started>8:break
+            if not heard and time.monotonic()-started>15:break
         print(json.dumps({'audio':base64.b64encode(b''.join(chunks)).decode(),'sample_rate':16000,'format':'pcm_s16le','language':'en'}),flush=True)
         sys_reply=__import__('sys').stdin.readline()
         if not sys_reply:break
