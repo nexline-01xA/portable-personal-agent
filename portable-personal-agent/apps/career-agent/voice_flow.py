@@ -2,7 +2,7 @@
 import re
 def clean_command(text):
     value=text.strip()
-    value=re.sub(r'^waypoint\b[ ,.!:;!?]*','',value,flags=re.I)
+    value=re.sub(r'^(?:(?:okay|ok)[,;:]?\s+)?waypoint\b[ ,.!:;!?]*','',value,flags=re.I)
     value=re.sub(r'^((?:video\s+call|whatsapp(?:\s+video)?\s+call|call|phone))\s*[,;:]\s*',r'\1 ',value,flags=re.I)
     return value.strip().rstrip('.!?')
 def outcome(response):
@@ -49,5 +49,5 @@ class VoiceSession:
                 if tool=='whatsapp_file':phrase='confirm share '+p.get('filename','the file')+' with '+recipient
                 self.pending={'id':action['id'],'phrase':phrase}
                 details=('Video call' if p.get('video') else 'Voice call')+' to '+recipient if tool=='whatsapp_call' else ('File '+p.get('filename','')+' to '+recipient if tool=='whatsapp_file' else 'Message to '+recipient+': '+p['text'])
-                response=dict(response,voice_review=details+'. Say Waypoint, '+phrase+'. Or say Waypoint, cancel action.')
+                response=dict(response,voice_review=details+'. Say Okay Waypoint, '+phrase+'. Or say Okay Waypoint, cancel action.')
         return response

@@ -3,10 +3,10 @@ import atexit,json,subprocess,threading,sys
 from pathlib import Path
 from voice_flow import clean_command,outcome,VoiceSession
 ROOT=Path(__file__).resolve().parent
-ARMED_LABEL='Listening only for “Waypoint” · Press 9 to hide'
+ARMED_LABEL='Listening only for “Okay Waypoint” · Press 9 to hide'
 class WakeService:
     def __init__(self,desktop):
-        self.overlay=None;self.desktop=desktop;self.session=VoiceSession(desktop);self.process=None;self.state='Off';self.enabled=False
+        self.overlay=None;self.desktop=desktop;self.session=VoiceSession(desktop);self.process=None;self.listener_log=None;self.state='Off';self.enabled=False
         self.overlay_lock=threading.RLock();self.overlay_dismissed=False
         self.overlay_state='idle';self.overlay_message=''
         self.flag=ROOT/'data/wake-enabled';atexit.register(self.stop)
@@ -36,13 +36,14 @@ class WakeService:
         if self.process and self.process.poll() is None:return
         self.flag.parent.mkdir(exist_ok=True);self.flag.write_text('enabled')
         self.enabled=True;self.state='Starting microphone'
-        self.process=subprocess.Popen([str(ROOT/'tools/speech-runtime/Scripts/python.exe'),'-u',str(ROOT/'wake_listener.py')],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,encoding='utf-8',creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+        self.listener_log=(ROOT/'data/wake-listener.log').open('a',encoding='utf-8')
+        self.process=subprocess.Popen([str(ROOT/'tools/speech-runtime/Scripts/python.exe'),'-u',str(ROOT/'wake_listener.py')],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=self.listener_log,text=True,encoding='utf-8',creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
         process=self.process
         def listen():
             for line in process.stdout:
                 if process is not self.process:return
                 if line.strip()=='READY':
-                    self.state='Listening only for Waypoint'
+                    self.state='Listening only for Okay Waypoint'
                     self.indicator('listening',ARMED_LABEL)
                     continue
                 try:
@@ -51,7 +52,7 @@ class WakeService:
                         self.state='Listening to your command';self.indicator('listening','Speak your command now');continue
                     if payload.get('event')=='idle':
                         if self.state=='Listening to your command':
-                            self.state='Listening only for Waypoint'
+                            self.state='Listening only for Okay Waypoint'
                             self.indicator('listening',ARMED_LABEL)
                         continue
                     self.indicator('processing')
@@ -60,7 +61,7 @@ class WakeService:
                     if text.lower() in ('stop listening','stop voice assistant'):
                         self.disable();return
                     if not text:
-                        self.state='Say the wake phrase followed by a command';self.indicator('unclear',self.state);self.speak('I heard the wake phrase. Please say it with your command.')
+                        self.state='Say the wake phrase followed by a command';self.indicator('unclear',self.state);self.speak('I heard Okay Waypoint. Please say your command after the chime.')
                     else:
                         self.indicator('processing','Heard: '+text)
                         response=self.session.dispatch(result)
@@ -72,8 +73,13 @@ class WakeService:
                     try:process.stdin.write('ready\n');process.stdin.flush()
                     except OSError:break
             if self.enabled and process is self.process:
-                self.state='Listener stopped. Check microphone access and restart listening.'
+                self.state='Listener stopped. Check the Windows microphone permission, then restart listening.'
+                self.indicator('error',self.state)
                 if process.poll() is None:process.terminate()
+            if self.listener_log:
+                try:self.listener_log.flush();self.listener_log.close()
+                except OSError:pass
+                self.listener_log=None
         threading.Thread(target=listen,daemon=True).start()
     def stop(self):
         self.enabled=False
@@ -83,7 +89,14 @@ class WakeService:
                 except OSError:pass
                 self.overlay=None
             self.overlay_state='idle';self.overlay_message=''
-        if self.process and self.process.poll() is None:self.process.terminate()
+        if self.process and self.process.poll() is None:
+            self.process.terminate()
+            try:self.process.wait(timeout=2)
+            except subprocess.TimeoutExpired:self.process.kill()
         self.process=None;self.state='Off'
+        if self.listener_log:
+            try:self.listener_log.close()
+            except OSError:pass
+            self.listener_log=None
     def disable(self):
         self.stop();self.flag.unlink(missing_ok=True)

@@ -18,33 +18,52 @@ threading.Thread(target=watch_parent,daemon=True).start()
 ROOT=Path(__file__).resolve().parent
 SetLogLevel(-1)
 model=Model(str(ROOT/'tools/speech/vosk-model-small-en-us-0.15'))
-WAKE_PHRASES=('waypoint',)
+SAMPLE_RATE=16000
+WAKE_PHRASES=('okay waypoint','ok waypoint')
 recognizer=KaldiRecognizer(model,16000,json.dumps([*WAKE_PHRASES,'[unk]']))
 validator=KaldiRecognizer(model,16000)
 validator.SetWords(True)
 audio=queue.Queue(maxsize=100)
+capture_rate=SAMPLE_RATE
+capture_channels=1
+def normalize(text):
+    return ' '.join(re.findall(r'[a-z0-9]+',text.casefold()))
 def has_wake_phrase(text):
-    words=' '.join(re.findall(r'[a-z0-9]+',text.casefold()))
+    words=normalize(text)
     return any(words==phrase or words.startswith(phrase+' ') for phrase in WAKE_PHRASES)
 def confirms_wake(frames):
-    # The constrained recognizer is a fast candidate detector. Confirm with
-    # Vosk's normal English model so a short sound forced into "waypoint"
-    # by the wake-word grammar cannot arm the assistant.
+    # Require the complete phrase from an unconstrained recognizer too. The
+    # grammar is only a candidate detector and cannot wake on "W" or "Waypoint".
     validator.Reset()
     for frame in frames:validator.AcceptWaveform(frame)
     result=json.loads(validator.FinalResult())
-    text=' '.join(re.findall(r'[a-z0-9]+',result.get('text','').casefold()))
-    if not any(text==phrase or text.startswith(phrase+' ') for phrase in WAKE_PHRASES):return False
-    first=next((item for item in result.get('result',[]) if item.get('word')) ,None)
-    if not first or first.get('word','').casefold()!='waypoint':return False
-    return float(first.get('conf',0))>=0.65
+    words=normalize(result.get('text','')).split()
+    if len(words)<2 or tuple(words[:2]) not in {('okay','waypoint'),('ok','waypoint')}:return False,''
+    recognized=[item for item in result.get('result',[]) if item.get('word')][:2]
+    confirmed=len(recognized)==2 and all(float(item.get('conf',0))>=0.35 for item in recognized)
+    return confirmed,' '.join(words)
 def receive(data,frames,timing,status):
-    try:audio.put_nowait(bytes(data))
+    try:
+        samples=np.frombuffer(data,dtype='<i2')
+        if capture_channels>1 and samples.size:
+            channels=samples.reshape(-1,capture_channels)
+            energy=np.mean(channels.astype(np.float32)**2,axis=0)
+            samples=channels[:,int(np.argmax(energy))]
+        if capture_rate!=SAMPLE_RATE and samples.size:
+            count=max(1,round(samples.size*SAMPLE_RATE/capture_rate))
+            samples=np.interp(np.linspace(0,samples.size-1,count),np.arange(samples.size),samples).astype('<i2')
+        audio.put_nowait(samples.tobytes())
     except queue.Full:pass
-with sd.RawInputStream(samplerate=16000,blocksize=1600,channels=1,dtype='int16',callback=receive):
+device=sd.query_devices(kind='input')
+capture_rate=int(round(device['default_samplerate'])) if device else SAMPLE_RATE
+capture_channels=2 if device and int(device['max_input_channels'])>=2 else 1
+if capture_rate<8000 or capture_rate>192000:capture_rate=SAMPLE_RATE
+print(f'Opening {capture_channels}-channel microphone at {capture_rate} Hz; resampling locally to {SAMPLE_RATE} Hz.',file=__import__('sys').stderr,flush=True)
+with sd.RawInputStream(samplerate=capture_rate,blocksize=max(1,capture_rate//10),channels=capture_channels,dtype='int16',callback=receive):
     print('READY',flush=True)
     preroll=deque(maxlen=30)
     utterance=deque(maxlen=120)
+    noise_floor=0.0005
     while True:
         data=audio.get()
         preroll.append(data)
@@ -52,24 +71,32 @@ with sd.RawInputStream(samplerate=16000,blocksize=1600,channels=1,dtype='int16',
         final=recognizer.AcceptWaveform(data)
         result=json.loads(recognizer.Result() if final else recognizer.PartialResult())
         text=result.get('text',result.get('partial',''))
+        if not final and not text:
+            level=float(np.sqrt(np.mean((np.frombuffer(data,dtype='<i2').astype(float)/32768)**2)))
+            noise_floor=max(0.0002,min(0.04,noise_floor*.97+level*.03))
         # Partial Vosk hypotheses can briefly guess the wake word from a
         # single initial sound. Trigger only after a finalized utterance.
         if not final:continue
         candidate_audio=list(utterance);utterance.clear()
-        if not has_wake_phrase(text) or not confirms_wake(candidate_audio):continue
+        if not has_wake_phrase(text):continue
+        confirmed,confirmed_text=confirms_wake(candidate_audio)
+        if not confirmed:continue
         print(json.dumps({'event':'listening'}),flush=True)
         winsound.Beep(880,150)
-        chunks=list(preroll);preroll.clear();started=time.monotonic();last=started;heard=True
-        while time.monotonic()-started<25:
+        # Keep audio captured with the wake phrase so a command spoken in the
+        # same breath is not clipped. Whisper removes the phrase before routing.
+        chunks=candidate_audio;preroll.clear();started=time.monotonic();last=started;heard=len(confirmed_text.split())>2
+        command_threshold=max(.0015,min(.012,noise_floor*2.2))
+        max_capture=max(4,30-len(candidate_audio)*.1)
+        while time.monotonic()-started<max_capture:
             data=audio.get(timeout=5);chunks.append(data)
             rms=float(np.sqrt(np.mean((np.frombuffer(data,dtype='<i2').astype(float)/32768)**2)))
-            if rms>.008:heard=True;last=time.monotonic()
+            if rms>command_threshold:heard=True;last=time.monotonic()
             if heard and time.monotonic()-last>1.8:break
             if not heard and time.monotonic()-started>8:break
-        if heard:
-            print(json.dumps({'audio':base64.b64encode(b''.join(chunks)).decode(),'sample_rate':16000,'format':'pcm_s16le','language':'en'}),flush=True)
-            sys_reply=__import__('sys').stdin.readline()
-            if not sys_reply:break
+        print(json.dumps({'audio':base64.b64encode(b''.join(chunks)).decode(),'sample_rate':16000,'format':'pcm_s16le','language':'en'}),flush=True)
+        sys_reply=__import__('sys').stdin.readline()
+        if not sys_reply:break
         print(json.dumps({'event':'idle'}),flush=True)
         preroll.clear()
         recognizer.Reset()
