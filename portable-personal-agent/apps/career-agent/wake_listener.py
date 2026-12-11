@@ -20,25 +20,43 @@ SetLogLevel(-1)
 model=Model(str(ROOT/'tools/speech/vosk-model-small-en-us-0.15'))
 WAKE_PHRASES=('waypoint',)
 recognizer=KaldiRecognizer(model,16000,json.dumps([*WAKE_PHRASES,'[unk]']))
+validator=KaldiRecognizer(model,16000)
+validator.SetWords(True)
 audio=queue.Queue(maxsize=100)
 def has_wake_phrase(text):
     words=' '.join(re.findall(r'[a-z0-9]+',text.casefold()))
     return any(words==phrase or words.startswith(phrase+' ') for phrase in WAKE_PHRASES)
+def confirms_wake(frames):
+    # The constrained recognizer is a fast candidate detector. Confirm with
+    # Vosk's normal English model so a short sound forced into "waypoint"
+    # by the wake-word grammar cannot arm the assistant.
+    validator.Reset()
+    for frame in frames:validator.AcceptWaveform(frame)
+    result=json.loads(validator.FinalResult())
+    text=' '.join(re.findall(r'[a-z0-9]+',result.get('text','').casefold()))
+    if not any(text==phrase or text.startswith(phrase+' ') for phrase in WAKE_PHRASES):return False
+    first=next((item for item in result.get('result',[]) if item.get('word')) ,None)
+    if not first or first.get('word','').casefold()!='waypoint':return False
+    return float(first.get('conf',0))>=0.65
 def receive(data,frames,timing,status):
     try:audio.put_nowait(bytes(data))
     except queue.Full:pass
 with sd.RawInputStream(samplerate=16000,blocksize=1600,channels=1,dtype='int16',callback=receive):
     print('READY',flush=True)
     preroll=deque(maxlen=30)
+    utterance=deque(maxlen=120)
     while True:
         data=audio.get()
         preroll.append(data)
+        utterance.append(data)
         final=recognizer.AcceptWaveform(data)
         result=json.loads(recognizer.Result() if final else recognizer.PartialResult())
         text=result.get('text',result.get('partial',''))
         # Partial Vosk hypotheses can briefly guess the wake word from a
         # single initial sound. Trigger only after a finalized utterance.
-        if not final or not has_wake_phrase(text):continue
+        if not final:continue
+        candidate_audio=list(utterance);utterance.clear()
+        if not has_wake_phrase(text) or not confirms_wake(candidate_audio):continue
         print(json.dumps({'event':'listening'}),flush=True)
         winsound.Beep(880,150)
         chunks=list(preroll);preroll.clear();started=time.monotonic();last=started;heard=True
