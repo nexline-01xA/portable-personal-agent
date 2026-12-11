@@ -197,7 +197,7 @@ def main():
     app.wake=WakeService(app.desktop)
     if app.wake.flag.exists():app.wake.start()
     from keyboard_shortcut import KeyboardShortcut
-    app.shortcut=KeyboardShortcut(f'http://127.0.0.1:{args.port}/#assistant',Path(args.data).resolve().parent/'keyboard-shortcut-disabled')
+    app.shortcut=KeyboardShortcut(f'http://127.0.0.1:{args.port}/#assistant',Path(args.data).resolve().parent/'keyboard-shortcut-disabled',on_nine=app.wake.dismiss_indicator)
     app.shortcut.start()
     def discover_apps():
         try:app.desktop.catalog.refresh()

@@ -3,16 +3,31 @@ import atexit,json,subprocess,threading,sys
 from pathlib import Path
 from voice_flow import clean_command,outcome,VoiceSession
 ROOT=Path(__file__).resolve().parent
+ARMED_LABEL='Listening only for “Waypoint” · Press 9 to hide'
 class WakeService:
     def __init__(self,desktop):
         self.overlay=None;self.desktop=desktop;self.session=VoiceSession(desktop);self.process=None;self.state='Off';self.enabled=False
+        self.overlay_lock=threading.RLock();self.overlay_dismissed=False
+        self.overlay_state='idle';self.overlay_message=''
         self.flag=ROOT/'data/wake-enabled';atexit.register(self.stop)
     def indicator(self,state,message=None):
-        try:
-            if not self.overlay or self.overlay.poll() is not None:
-                self.overlay=subprocess.Popen([sys.executable,'-u',str(ROOT/'listening_overlay.py')],stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,text=True,encoding='utf-8',creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
-            self.overlay.stdin.write(json.dumps({'state':state,'message':message})+'\n');self.overlay.stdin.flush()
-        except OSError:pass
+        with self.overlay_lock:
+            if state=='listening' and message!= 'Speak your command now' and self.overlay_dismissed:return
+            if state!='listening' or message=='Speak your command now':self.overlay_dismissed=False
+            try:
+                if not self.overlay or self.overlay.poll() is not None:
+                    self.overlay=subprocess.Popen([sys.executable,'-u',str(ROOT/'listening_overlay.py')],stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,text=True,encoding='utf-8',creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+                self.overlay_state=state;self.overlay_message=message or ''
+                self.overlay.stdin.write(json.dumps({'state':state,'message':message})+'\n');self.overlay.stdin.flush()
+            except OSError:pass
+    def dismiss_indicator(self):
+        with self.overlay_lock:
+            if self.overlay_state!='listening' or self.overlay_message!=ARMED_LABEL:return
+            self.overlay_dismissed=True;self.overlay_state='idle';self.overlay_message=''
+            try:
+                if self.overlay and self.overlay.poll() is None:
+                    self.overlay.stdin.write('{"state":"hide"}\n');self.overlay.stdin.flush()
+            except OSError:pass
     def speak(self,message):
         try:
             subprocess.run([sys.executable,str(ROOT/'spoken_reply.py')],input=message[:600],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,text=True,encoding='utf-8',timeout=25,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
@@ -28,7 +43,7 @@ class WakeService:
                 if process is not self.process:return
                 if line.strip()=='READY':
                     self.state='Listening only for Waypoint'
-                    self.indicator('listening','Listening only for “Waypoint”')
+                    self.indicator('listening',ARMED_LABEL)
                     continue
                 try:
                     payload=json.loads(line)
@@ -37,7 +52,7 @@ class WakeService:
                     if payload.get('event')=='idle':
                         if self.state=='Listening to your command':
                             self.state='Listening only for Waypoint'
-                            self.indicator('listening','Listening only for “Waypoint”')
+                            self.indicator('listening',ARMED_LABEL)
                         continue
                     self.indicator('processing')
                     self.state='Recognizing your command'
@@ -62,10 +77,12 @@ class WakeService:
         threading.Thread(target=listen,daemon=True).start()
     def stop(self):
         self.enabled=False
-        if self.overlay:
-            try:self.overlay.stdin.close()
-            except OSError:pass
-            self.overlay=None
+        with self.overlay_lock:
+            if self.overlay:
+                try:self.overlay.stdin.close()
+                except OSError:pass
+                self.overlay=None
+            self.overlay_state='idle';self.overlay_message=''
         if self.process and self.process.poll() is None:self.process.terminate()
         self.process=None;self.state='Off'
     def disable(self):

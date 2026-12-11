@@ -7,7 +7,7 @@
 
 ## December 10 — quick launch on Windows and phones
 
-- Type `999` quickly anywhere in Windows to open Waypoint. The new header control turns the global shortcut on or off; the hook observes only the 9 key and does not suppress or store keystrokes. Waypoint must be running.
+- Press `9` once to hide the green listening banner without turning off wake listening. Type `999` quickly to open Waypoint. The keyboard hook sees only the 9 key and does not suppress or store it; banner dismissal still works when the 999 opener is switched off. Waypoint must be running.
 - The phone companion is now an installable PWA for current Android and iPhone browsers. Android can install from Chrome; on iPhone, open the link in Safari and choose Share → Add to Home Screen. Android launchers may also show a “New command” shortcut when the Waypoint icon is held.
 - A paired phone keeps its device token locally on that phone so the installed app can reopen its session. The service worker caches only the phone UI shell, never command results or tokens; actions still need the computer, network, and phone relay.
 - Phone apps cannot install a system-wide keyboard hook. The phone’s 999 sequence works only while the Waypoint page is open and no text field is focused; the home-screen icon is the normal launch shortcut.

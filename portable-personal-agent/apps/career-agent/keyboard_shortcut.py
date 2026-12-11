@@ -12,9 +12,10 @@ from pathlib import Path
 class KeyboardShortcut:
     """Watch only for a fast 999 sequence; never suppress or record keystrokes."""
 
-    def __init__(self, url: str, disabled_flag: Path):
+    def __init__(self, url: str, disabled_flag: Path, on_nine=None):
         self.url = url
         self.disabled_flag = Path(disabled_flag)
+        self.on_nine = on_nine
         self.enabled = not self.disabled_flag.exists()
         self.active = False
         self.error = ''
@@ -31,12 +32,12 @@ class KeyboardShortcut:
                 'active': active,
                 'supported': supported,
                 'sequence': '999',
-                'message': self.error or ('Type 999 quickly to open Waypoint' if active else 'Starting the Windows keyboard shortcut' if self.enabled and supported else 'Keyboard shortcut is off'),
+                'message': self.error or ('Press 9 once to hide the listening banner; type 999 quickly to open Waypoint' if active else 'Press 9 to hide the listening banner; the 999 shortcut is off' if supported and not self.enabled else 'Starting the Windows keyboard shortcut' if self.enabled and supported else 'Keyboard shortcut is off'),
             }
 
     def start(self):
         with self._lock:
-            if not self.enabled or os.name != 'nt':
+            if (not self.enabled and not self.on_nine) or os.name != 'nt':
                 return self.snapshot()
             if self._thread and self._thread.is_alive():
                 return self.snapshot()
@@ -57,10 +58,11 @@ class KeyboardShortcut:
                 self.disabled_flag.parent.mkdir(parents=True, exist_ok=True)
                 self.disabled_flag.write_text('disabled', encoding='utf-8')
                 self.active = False
-                if self._thread_id:
+                if self._thread_id and not self.on_nine:
                     ctypes.windll.user32.PostThreadMessageW(self._thread_id, 0x0012, 0, 0)
-                self._thread = None
-                self._thread_id = 0
+                if not self.on_nine:
+                    self._thread = None
+                    self._thread_id = 0
         if enabled:
             return self.start()
         return self.snapshot()
@@ -139,6 +141,8 @@ class KeyboardShortcut:
                         count = 0
                     else:
                         now = time.monotonic()
+                        if self.on_nine:
+                            threading.Thread(target=self.on_nine, name='Waypoint-hide-listening-banner', daemon=True).start()
                         if now - last_digit_at > 1.5:
                             count = 0
                         count += 1
