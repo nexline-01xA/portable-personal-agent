@@ -96,7 +96,7 @@ def read_page(url):
             if response.headers.get_content_type() not in ('text/html','text/plain','application/xhtml+xml'):return ''
             raw=response.read(160000).decode(response.headers.get_content_charset() or 'utf-8',errors='replace')
         parser=PageText();parser.feed(raw)
-        return ' '.join(' '.join(parser.parts).split())[:3500]
+        return '\n'.join(part for part in parser.parts if len(part)>55)[:5000]
     except (OSError,ValueError,LookupError):return ''
 
 def extractive_answer(question,sources):
@@ -107,9 +107,9 @@ def extractive_answer(question,sources):
     for i,source in enumerate(sources,1):
         content=source.get('excerpt','') or source.get('snippet','')
         if re.search(r'[^\x00-\x7f]',content):continue
-        for sentence in re.split(r'(?<=[.!?])\s+',content):
+        for sentence in re.split(r'(?<=[.!?])\s+|\n+',content):
             sentence=sentence.strip()
-            if not 35<=len(sentence)<=380:continue
+            if not 35<=len(sentence)<=380 or re.search(r'\b(?:published|click here|close close|cookie|subscribe|sign in)\b',sentence,re.I):continue
             overlap=len(terms & set(re.findall(r'[a-z]{4,}',sentence.casefold())))
             if overlap:ranked.append((overlap,i,sentence))
     ranked.sort(key=lambda x:(-x[0],x[1]))

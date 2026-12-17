@@ -361,6 +361,8 @@ class DesktopAgent:
         if m:return run('whatsapp_send',{'number':m[1].strip(),'text':m[2].strip()})
         m=re.fullmatch(r'(?:tell|text)\s+(.+?)\s+(i(?:\s+am|\s+will|\s+have|\s+can|\s+need|\s+won.t)\b.*)',text,re.I|re.S)
         if m:return run('whatsapp_send',{'number':m[1].strip(),'text':text[m.start(2):].strip()})
+        social_search=re.fullmatch(r'(?:search|find|look up)\s+(.+?)\s+(?:on|in)\s+(?:x|twitter)[.!?]*',text,re.I)
+        if social_search:return run('open_url',{'url':'https://x.com/search?q='+quote_plus(social_search[1].strip())})
         research=re.fullmatch(r'(?:research|search (?:the )?web for|look up online|google)\s+(.+)',text,re.I|re.S)
         if research:
             from web_research import answer
@@ -498,7 +500,7 @@ class DesktopAgent:
             if target.lower().startswith('folder '):return run('open_folder',{'path':target[7:].strip('"')})
             if target.lower().startswith('file '):return run('open_file',{'path':target[5:].strip('"')})
             if re.match(r'https?://',target,re.I):return run('open_url',{'url':target})
-            sites={'youtube':'https://www.youtube.com','gmail':'https://mail.google.com','google calendar':'https://calendar.google.com','google drive':'https://drive.google.com','google maps':'https://maps.google.com','maps':'https://maps.google.com','whatsapp web':'https://web.whatsapp.com','github':'https://github.com','linkedin':'https://www.linkedin.com'}
+            sites={'youtube':'https://www.youtube.com','gmail':'https://mail.google.com','google calendar':'https://calendar.google.com','google drive':'https://drive.google.com','google maps':'https://maps.google.com','maps':'https://maps.google.com','whatsapp web':'https://web.whatsapp.com','github':'https://github.com','linkedin':'https://www.linkedin.com','x':'https://x.com','twitter':'https://x.com','claude':'https://claude.ai','grok':'https://grok.com','chatgpt':'https://chatgpt.com'}
             if target.lower() in sites:return run('open_url',{'url':sites[target.lower()]})
             if re.fullmatch(r'[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}(?:/[^ ]*)?',target):return run('open_url',{'url':'https://'+target})
             if Path(target).is_absolute():return run('open_folder' if Path(target).is_dir() else 'open_file',{'path':target})
