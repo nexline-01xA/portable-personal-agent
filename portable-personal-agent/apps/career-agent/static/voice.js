@@ -25,4 +25,23 @@ window.VoiceMode=(()=>{
  return {html,paint,start,stop,isActive:()=>enabled,isBusy:()=>busy};
 })();
 
-setInterval(async()=>{const el=document.getElementById("native-status");if(!el)return;try{const r=await api("assistant/wake",{});el.textContent="Windows microphone: "+r.message;}catch{}},3000);
+// Keep the single voice control in sync with the Windows listener.
+let nativeVoiceBusy=false;
+async function refreshNativeVoice(enabled){
+ const button=document.getElementById('native-wake-toggle'), status=document.getElementById('native-voice-status'), detail=document.getElementById('native-status');
+ if(!button&&!detail)return;
+ if(nativeVoiceBusy)return;
+ nativeVoiceBusy=true;
+ if(button)button.disabled=true;
+ try{
+  const r=await api('assistant/wake',enabled===undefined?{}:{enabled});
+  const b=document.getElementById('native-wake-toggle'), s=document.getElementById('native-voice-status'), d=document.getElementById('native-status');
+  if(b){b.disabled=false;b.setAttribute('aria-pressed',String(r.enabled));b.classList.toggle('recording',r.enabled);b.textContent=r.enabled?'🎙 Voice on':'🎙 Voice off';}
+  if(s)s.textContent=r.enabled?'Say “Okay Waypoint”':'Click to enable voice';
+  if(d)d.textContent='Windows microphone: '+r.message;
+ }catch(error){if(status)status.textContent=error.message;if(button)button.disabled=false;}
+ finally{nativeVoiceBusy=false;}
+}
+document.addEventListener('click',e=>{const b=e.target.closest('#native-wake-toggle');if(b)refreshNativeVoice(b.getAttribute('aria-pressed')!=='true');});
+setInterval(()=>refreshNativeVoice(),3000);
+refreshNativeVoice();
