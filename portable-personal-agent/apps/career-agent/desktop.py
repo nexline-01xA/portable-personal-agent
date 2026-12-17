@@ -368,8 +368,18 @@ class DesktopAgent:
             try:is_file=self.resolve(candidate).is_file()
             except ValueError:is_file=False
             if is_file or Path(candidate).is_absolute() or Path(candidate).suffix:return run('whatsapp_file',{'path':candidate,'number':m[2].strip(' .!?')})
-        m=re.match(r'(?:send (?:a )?(?:whatsapp )?message to|message|whatsapp)\s+(.+?)(?:\s+(?:saying|that)\s+|:\s*)(.+)',text,re.I|re.S)
+        m=re.match(r'(?:send (?:a |the )?(?:whatsapp )?message to|message|whatsapp)\s+(.+?)(?:\s+(?:saying|that)\s+|:\s*)(.+)',text,re.I|re.S)
         if m:return run('whatsapp_send',{'number':m[1].strip(),'text':m[2]})
+        # A comma before "to" separates the body from the recipient. Without
+        # a comma, use the last "to" so the body can contain that word.
+        m=re.fullmatch(r'(?:please\s+)?send\s+(?:the\s+|a\s+)?(?:whatsapp\s+)?message\b\s*[-:]?\s*(.+)',text,re.I|re.S)
+        if m:
+            payload=re.sub(r'\s+(?:on|via|using|over)\s+whatsapp[.!?]*$','',m[1],flags=re.I)
+            separators=list(re.finditer(r',\s*to\s+|\s+to\s+',payload,re.I))
+            if separators:
+                split=next((s for s in reversed(separators) if s[0].startswith(',')),separators[-1])
+                body,recipient=payload[:split.start()].strip(),payload[split.end():].strip(' ,.!?')
+                if body and recipient:return run('whatsapp_send',{'number':recipient,'text':body})
         m=re.match(r'(?:(?:make|start)\s+(?:a\s+)?(?:(video|voice|audio)\s+)?(?:whatsapp\s+)?call(?:\s+(?:to|with))?|(?:(video)\s+)?call(?:\s+(?:to|with))?|whatsapp\s+(?:(video)\s+)?call(?:\s+(?:to|with))?|phone)\s+(.+?)(?:\s+(?:on|in|using|via|over) whatsapp)?[.!?]*$',text,re.I)
         if m:return run('whatsapp_call',{'number':m[4].strip(' .!?'),'video':any((part or '').casefold()=='video' for part in m.groups()[:3])})
         m=re.match(r'type\s+(.+?)\s+(?:in|into)\s+(.+)$',text,re.I|re.S)
