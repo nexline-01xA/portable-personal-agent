@@ -24,7 +24,7 @@ class OllamaRuntime:
             if not self.installed():raise ValueError('Run setup_ollama.py and setup_ai.py to install the local AI files')
             with socket.socket() as sock:sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
             self.base='http://127.0.0.1:'+str(port)
-            env=os.environ.copy();env.update(OLLAMA_HOST='127.0.0.1:'+str(port),OLLAMA_MODELS=str(ROOT/'tools/ollama/models'),OLLAMA_NO_CLOUD='1',OLLAMA_NUM_PARALLEL='1',OLLAMA_MAX_LOADED_MODELS='1',OLLAMA_CONTEXT_LENGTH='4096',OLLAMA_KEEP_ALIVE='30s',OLLAMA_ORIGINS='http://127.0.0.1:8765')
+            env=os.environ.copy();env.update(OLLAMA_HOST='127.0.0.1:'+str(port),OLLAMA_MODELS=str(ROOT/'tools/ollama/models'),OLLAMA_NO_CLOUD='1',OLLAMA_NUM_PARALLEL='1',OLLAMA_MAX_LOADED_MODELS='1',OLLAMA_CONTEXT_LENGTH='2048',OLLAMA_KEEP_ALIVE='30s',OLLAMA_ORIGINS='http://127.0.0.1:8765')
             (ROOT/'data').mkdir(exist_ok=True);self.log=(ROOT/'data/ollama.log').open('a',encoding='utf-8')
             self.process=subprocess.Popen([str(self.binary),'serve'],env=env,cwd=self.binary.parent,stdout=self.log,stderr=subprocess.STDOUT,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
             try:
@@ -45,7 +45,7 @@ class OllamaRuntime:
         with self.lock:
             self.busy=True
             try:
-                self.start();payload={'model':'waypoint-local','messages':messages,'stream':False,'keep_alive':'30s','options':{'num_predict':max_tokens,'num_thread':2,'num_ctx':4096,'num_batch':64,'temperature':.15,'num_gpu':0}}
+                self.start();payload={'model':'waypoint-local','messages':messages,'stream':False,'keep_alive':'30s','options':{'num_predict':max_tokens,'num_thread':2,'num_ctx':2048,'num_batch':16,'use_mmap':True,'temperature':.15,'num_gpu':0}}
                 if json_mode:payload['format']='json'
                 result=self.request('/api/chat',payload,timeout=180)
                 content=result['message']['content']

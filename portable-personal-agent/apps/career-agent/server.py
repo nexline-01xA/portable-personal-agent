@@ -101,7 +101,14 @@ class App:
             return self.wake.session.dispatch({'text':text,'needs_review':b.get('needs_review') is True})
         if path=='/api/assistant/transcribe':return self.desktop.speech.transcribe(b)
         if path=='/api/assistant/apps':return {'apps':self.desktop.catalog.refresh()}
-        if path=='/api/assistant/brain/start':self.desktop.brain.start();return self.desktop.brain.status()
+        if path=='/api/assistant/brain/start':
+            brain=self.desktop.brain
+            from local_brain import available_memory
+            available=available_memory()
+            if available is not None and available<2200*1024*1024:
+                raise ValueError('Local AI needs more available Windows memory. Close memory-heavy apps or connect a cloud provider.')
+            brain.ollama.complete([{'role':'user','content':'Reply with OK.'}],max_tokens=8) if brain.ollama.installed() else brain.start()
+            return brain.status()
         if path=='/api/assistant/brain/stop':self.desktop.brain.stop();return self.desktop.brain.status()
         if path=='/api/assistant/tool':return self.desktop.request(b.get('tool'),b.get('params',{}))
         if path=='/api/assistant/decide':

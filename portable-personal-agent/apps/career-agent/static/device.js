@@ -35,7 +35,7 @@ function reviewCard(a){
 function assistant(){
  if(devicePane!=='chat')return `<button class="subtle" data-pane="chat">← Back to conversation</button>`+advancedAssistant();
  const d=state.desktop;
- return `<div class="simple-assistant"><div class="simple-heading"><h1>${d.personal?.preferences?.name?`Hi ${esc(d.personal.preferences.name)}. `:""}What can I help with?</h1></div>
+ return `<div class="simple-assistant"><div class="simple-heading"><h1>${d.personal?.preferences?.name?`Hi ${esc(d.personal.preferences.name)}. `:""}What can I help with?</h1><a class="footnote" href="#connections">${d.connections.ai.configured?'Cloud AI configured':d.brain.running?'Local AI running':'AI settings · Connect or start AI'}</a></div>
  <div class="conversation" aria-live="polite">${d.history.slice(-6).map(h=>`<div class="user-request">${esc(h.message)}</div><div class="assistant-response">${renderDeviceResult(h.response,true)}</div>`).join('')}
  ${deviceBusy?'<p class="working-status" role="status">Working on your request…</p>':''}
  ${commandError?`<p class="command-error" role="alert">${esc(commandError)} Your request is still below.</p>`:''}</div>

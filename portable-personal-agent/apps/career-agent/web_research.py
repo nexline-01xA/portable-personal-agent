@@ -146,7 +146,7 @@ def answer(brain,question,history,facts):
         import ctypes,os
         from local_brain import available_memory
         available=available_memory()
-        if not (connections and connections.status()['ai']['configured']) and available is not None and available<1800*1024*1024:
+        if not (connections and connections.status()['ai']['configured']) and available is not None and available<2200*1024*1024:
             raise ValueError('Insufficient memory for local inference')
         text=brain.complete(messages,max_tokens=320)
         if not isinstance(text,str) or not text.strip():raise ValueError('Empty answer')

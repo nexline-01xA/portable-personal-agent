@@ -22,7 +22,7 @@ def available_memory():
                   ('virtual',ctypes.c_ulonglong),('available_virtual',ctypes.c_ulonglong),
                   ('extended',ctypes.c_ulonglong)]
     status=MemoryStatus();status.length=ctypes.sizeof(status)
-    return min(status.available_page,status.available_physical) if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)) else None
+    return status.available_page if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)) else None
 
 class LocalBrain:
     def __init__(self):
@@ -59,8 +59,8 @@ class LocalBrain:
         if getattr(self,'connections',None) and self.connections.status()['ai']['configured']:
             return self.connections.complete(messages,json_mode,max_tokens)
         available=available_memory()
-        if available is not None and available<1800*1024*1024:
-            raise ValueError('Local AI has insufficient available memory. Close memory-heavy apps or connect a cloud provider.')
+        if available is not None and available<2200*1024*1024:
+            raise ValueError('Local AI needs more available Windows memory. Close memory-heavy apps or connect a cloud provider.')
         if self.ollama.installed():return self.ollama.complete(messages,json_mode,max_tokens)
         with self.lock:
             self.busy=True
