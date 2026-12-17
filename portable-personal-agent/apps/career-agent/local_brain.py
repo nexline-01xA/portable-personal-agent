@@ -1,5 +1,6 @@
 """On-demand, loopback-only local model. Outputs are proposals, never shell code."""
 import json
+import ctypes
 import secrets
 import os
 import subprocess
@@ -11,6 +12,17 @@ from ollama_runtime import OllamaRuntime
 from tool_catalog import planner_instructions,parse_plan,check_intent
 
 ROOT=Path(__file__).resolve().parent
+
+def available_memory():
+    if os.name!='nt':return None
+    class MemoryStatus(ctypes.Structure):
+        _fields_=[('length',ctypes.c_ulong),('load',ctypes.c_ulong),
+                  ('physical',ctypes.c_ulonglong),('available_physical',ctypes.c_ulonglong),
+                  ('page',ctypes.c_ulonglong),('available_page',ctypes.c_ulonglong),
+                  ('virtual',ctypes.c_ulonglong),('available_virtual',ctypes.c_ulonglong),
+                  ('extended',ctypes.c_ulonglong)]
+    status=MemoryStatus();status.length=ctypes.sizeof(status)
+    return min(status.available_page,status.available_physical) if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)) else None
 
 class LocalBrain:
     def __init__(self):
@@ -46,6 +58,9 @@ class LocalBrain:
     def complete(self,messages,json_mode=False,max_tokens=450):
         if getattr(self,'connections',None) and self.connections.status()['ai']['configured']:
             return self.connections.complete(messages,json_mode,max_tokens)
+        available=available_memory()
+        if available is not None and available<1800*1024*1024:
+            raise ValueError('Local AI has insufficient available memory. Close memory-heavy apps or connect a cloud provider.')
         if self.ollama.installed():return self.ollama.complete(messages,json_mode,max_tokens)
         with self.lock:
             self.busy=True

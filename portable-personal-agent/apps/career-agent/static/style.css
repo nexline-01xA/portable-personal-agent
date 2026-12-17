@@ -42,3 +42,5 @@ body:has(.simple-assistant) header{height:44px;justify-content:flex-end}
 body:has(.simple-assistant) header #breadcrumb,body:has(.simple-assistant) header .mode{display:none}
 body:has(.simple-assistant) #view{padding-top:8px}
 @media(max-width:700px){body:has(.simple-assistant) header{display:flex;height:30px}body:has(.simple-assistant) #view{padding-top:4px}}
+
+.answer-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65}

@@ -91,14 +91,14 @@ def search_fields(elements,bounds=None):
     # above the chat list, with no DataGrid/resize-divider automation names.
     # Bound the fallback to that left-pane header region and require uniqueness.
     if bounds is not None:
-        left,top,width,height=bounds.left,bounds.top,bounds.width(),bounds.height()
+        left,top,width,height=bounds.left,bounds.top,(bounds.right-bounds.left),(bounds.bottom-bounds.top)
         candidates=[]
         for element in elements:
             if element.element_info.control_type not in {'Edit','ComboBox'} or not element.is_enabled():continue
             rect=element.rectangle()
             if (rect.left>=left+width*.04 and rect.right<=left+width*.48 and
                 rect.top>=top+height*.07 and rect.top<=top+height*.36 and
-                rect.width()>=width*.18 and rect.height()<=70):candidates.append(element)
+                (rect.right-rect.left)>=width*.18 and (rect.bottom-rect.top)<=70):candidates.append(element)
         if len(candidates)==1:return candidates
     return []
 
@@ -133,7 +133,7 @@ def chat_rows(elements,recipient,bounds):
     """Find exact chat names inside the chat list, excluding message previews."""
     dividers=[e for e in elements if e.element_info.control_type=='Button' and normalized(e.window_text())=='resize the chat list panel']
     if len(dividers)>1:return []
-    edge=dividers[0].rectangle().left if dividers else bounds.left+int(bounds.width()*.48)
+    edge=dividers[0].rectangle().left if dividers else bounds.left+int((bounds.right-bounds.left)*.48)
     rows=[]
     for e in elements:
         if e.element_info.control_type not in {'DataItem','ListItem'} or not e.is_enabled():continue
@@ -174,7 +174,7 @@ def click_in_whatsapp(element,window):
     user.WindowFromPoint.argtypes=[wintypes.POINT];user.WindowFromPoint.restype=wintypes.HWND
     user.GetAncestor.argtypes=[wintypes.HWND,wintypes.UINT];user.GetAncestor.restype=wintypes.HWND
     rect=element.rectangle()
-    if not element.is_visible() or rect.width()<=0 or rect.height()<=0:raise ValueError('WhatsApp control is unavailable')
+    if not element.is_visible() or (rect.right-rect.left)<=0 or (rect.bottom-rect.top)<=0:raise ValueError('WhatsApp control is unavailable')
     point=wintypes.POINT((rect.left+rect.right)//2,(rect.top+rect.bottom)//2)
     hit=user.WindowFromPoint(point);target=int(window['id'])
     if not hit or int(user.GetAncestor(hit,3) or hit)!=int(user.GetAncestor(target,3) or target):
