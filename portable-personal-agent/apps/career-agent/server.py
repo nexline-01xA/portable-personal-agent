@@ -75,6 +75,8 @@ class App:
         self.phone=PhoneGateway(self.desktop); self.shortcut=None
     def state(self):
         s=self.store.read(); s.update(questions=QUESTIONS,plan=make_plan(s['profile'],s['applications'],s['interviews']),mode='Cloud AI connected' if self.desktop.connections.status()['ai']['configured'] else 'On-device AI' if self.desktop.brain.installed() else 'Direct device tools',desktop=self.desktop.snapshot(),phone=self.phone.snapshot())
+        from tool_catalog import public_catalog
+        s['tool_catalog']=public_catalog()
         if self.shortcut:s['shortcut']=self.shortcut.snapshot()
         return s
     def mutate(self,path,b):
@@ -167,6 +169,9 @@ def handler(app):
             elif self.path=='/api/assistant/shortcut':self.send(200,app.shortcut.snapshot() if app.shortcut else {'enabled':False,'supported':False,'sequence':'999','message':'Keyboard shortcut unavailable'})
             elif self.path=='/api/state': self.send(200,app.state())
             elif self.path=='/api/export': self.send(200,app.store.read())
+            elif self.path=='/api/assistant/tools':
+                from tool_catalog import public_catalog
+                self.send(200,{'tools':public_catalog()})
             elif self.path in ['/','/app.js','/device.js','/speech.js','/connect.js','/voice.js','/shortcut.js','/style.css']:
                 name={'/':'index.html','/app.js':'app.js','/device.js':'device.js','/speech.js':'speech.js','/connect.js':'connect.js','/voice.js':'voice.js','/shortcut.js':'shortcut.js','/style.css':'style.css'}[self.path]
                 raw=(ROOT/'static'/name).read_bytes().replace(b'__TOKEN__',app.token.encode())
