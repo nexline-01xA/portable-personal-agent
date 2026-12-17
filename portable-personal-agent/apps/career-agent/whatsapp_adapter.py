@@ -129,11 +129,104 @@ def header_matches(elements,button,recipient):
         if r.right<=rect.left and abs((r.top+r.bottom)-(rect.top+rect.bottom))<=100 and r.width()>0:found.append(element)
     return found
 
+def chat_rows(elements,recipient,bounds):
+    """Find exact chat names inside the chat list, excluding message previews."""
+    dividers=[e for e in elements if e.element_info.control_type=='Button' and normalized(e.window_text())=='resize the chat list panel']
+    if len(dividers)>1:return []
+    edge=dividers[0].rectangle().left if dividers else bounds.left+int(bounds.width()*.48)
+    rows=[]
+    for e in elements:
+        if e.element_info.control_type not in {'DataItem','ListItem'} or not e.is_enabled():continue
+        r=e.rectangle()
+        if not (bounds.left<=r.left<r.right<=edge and bounds.top<=r.top<r.bottom<=bounds.bottom):continue
+        if contact_row_label(e.window_text(),recipient):rows.append(e);continue
+        # Some builds expose the name as a child of the row.
+        try:
+            names=[c for c in e.descendants()[:80] if c.element_info.control_type=='Text' and same_recipient(c.window_text(),recipient)]
+            if len(names)==1:rows.append(e)
+        except Exception:continue
+    rows=list({element_identity(e):e for e in rows}.values())
+    # WebView can expose a row and a nested cell for the same chat.
+    # Keep the outer row when one completely contains the other.
+    def contains(outer,inner):
+        a,b=outer.rectangle(),inner.rectangle()
+        return (a.left<=b.left and a.top<=b.top and a.right>=b.right and a.bottom>=b.bottom
+                and (a.left,a.top,a.right,a.bottom)!=(b.left,b.top,b.right,b.bottom))
+    return [row for row in rows if not any(contains(other,row) for other in rows if other is not row)]
+
+def window_foreground(window):
+    import ctypes
+    from ctypes import wintypes
+    user=ctypes.windll.user32
+    user.GetForegroundWindow.restype=wintypes.HWND
+    user.GetAncestor.argtypes=[wintypes.HWND,wintypes.UINT];user.GetAncestor.restype=wintypes.HWND
+    hwnd=user.GetForegroundWindow();target=int(window['id'])
+    return bool(hwnd) and int(user.GetAncestor(hwnd,3) or hwnd)==int(user.GetAncestor(target,3) or target)
+
+def click_in_whatsapp(element,window):
+    from windows_apps import focus_window
+    if not focus_window(window['id']) or not window_foreground(window):
+        raise ValueError('WhatsApp could not come to the front')
+    # Check the actual window under the control before using a mouse event.
+    import ctypes
+    from ctypes import wintypes
+    user=ctypes.windll.user32
+    user.WindowFromPoint.argtypes=[wintypes.POINT];user.WindowFromPoint.restype=wintypes.HWND
+    user.GetAncestor.argtypes=[wintypes.HWND,wintypes.UINT];user.GetAncestor.restype=wintypes.HWND
+    rect=element.rectangle()
+    if not element.is_visible() or rect.width()<=0 or rect.height()<=0:raise ValueError('WhatsApp control is unavailable')
+    point=wintypes.POINT((rect.left+rect.right)//2,(rect.top+rect.bottom)//2)
+    hit=user.WindowFromPoint(point);target=int(window['id'])
+    if not hit or int(user.GetAncestor(hit,3) or hit)!=int(user.GetAncestor(target,3) or target):
+        raise ValueError('WhatsApp control is covered or unavailable')
+    element.click_input()
+
+def enter_chat_search(search,recipient,window):
+    """Generate real input events so WebView runs its search handler."""
+    from interaction import unicode_input
+    from pywinauto.keyboard import send_keys
+    # Setting the UIA value alone can leave WebView's search handler idle.
+    # Click the verified search field and generate keyboard input instead.
+    def foreground():return window_foreground(window)
+    click_in_whatsapp(search,window)
+    time.sleep(.15)
+    if not foreground():raise ValueError('WhatsApp search could not receive focus')
+    send_keys('^a')
+    unicode_input(recipient,foreground)
+    time.sleep(.3)
+    if current_value(search) not in (None,recipient):raise ValueError('WhatsApp search text could not be verified')
+
+def refresh_chat_search(search,recipient,window):
+    """Refresh the search handler without repeating a message or call."""
+    from pywinauto.keyboard import send_keys
+    from interaction import unicode_input
+    click_in_whatsapp(search,window)
+    if not window_foreground(window):raise ValueError('WhatsApp lost focus')
+    send_keys('^a')
+    unicode_input(recipient,lambda:window_foreground(window))
+    # A real key event makes WebView dispatch its input event even when the
+    # accessibility value already contained the search text.
+    if window_foreground(window):send_keys('{SPACE}{BACKSPACE}')
+
 class WhatsAppAdapter:
     def __init__(self,interaction,catalog):self.ui=interaction;self.catalog=catalog
     def root(self,d):
         window=self.ui.target('WhatsApp');return d.window(handle=int(window['id'])).wrapper_object()
     def elements(self,root):return accessible_elements(root)
+    def select_chat_row(self,root,recipient,window):
+        rows=chat_rows(self.elements(root),recipient,root.rectangle())
+        if len(rows)!=1:return False
+        try:rows[0].iface_invoke.Invoke()
+        except Exception:
+            try:rows[0].iface_selection_item.Select()
+            except Exception:click_in_whatsapp(rows[0],window)
+        deadline=time.monotonic()+8
+        while time.monotonic()<deadline:
+            time.sleep(.3)
+            with self.ui.desktop() as d:
+                root=self.root(d);elements=self.elements(root)
+                if any(header_matches(elements,b,recipient) for b in elements if e_call_button(b)):return True
+        raise ValueError('WhatsApp did not open the verified chat. No message or call was made.')
     def open_contact(self,recipient):
         self.catalog.launch('WhatsApp')
         if re.fullmatch(r'[+\d ()-]+',recipient):self.ui.whatsapp(re.sub(r'\D','',recipient));return
@@ -142,14 +235,19 @@ class WhatsAppAdapter:
             # is restored. Re-resolve the window until usable controls arrive.
             deadline=time.monotonic()+10
             while True:
-                root=self.root(d);elements=self.elements(root)
-                bounds=root.rectangle()
-                if bounds.left>-30000 and bounds.top>-30000 and elements:break
+                try:
+                    root=self.root(d);elements=self.elements(root)
+                    bounds=root.rectangle()
+                    if bounds.left>-30000 and bounds.top>-30000 and elements:break
+                except Exception:pass
                 if time.monotonic()>=deadline:
                     raise ValueError('WhatsApp did not finish restoring its window. No call was made.')
                 time.sleep(.3)
             existing=[e for e in elements if e.element_info.control_type=='Button' and e.is_enabled() and (call_label(e.window_text()) or normalized(e.window_text()) in {'video call','call','start call'})]
             if any(header_matches(elements,b,recipient) for b in existing):return
+            # A visible exact chat can be opened directly. Search is only
+            # needed when the requested chat is outside the current list.
+            if self.select_chat_row(root,recipient,self.ui.target('WhatsApp')):return
             fields=search_fields(elements,bounds)
             if len(fields)!=1:
                 # New WhatsApp builds can hide chat search behind the Chats
@@ -171,73 +269,40 @@ class WhatsAppAdapter:
                         while time.monotonic()<deadline:
                             time.sleep(.2);elements=self.elements(root);bounds=root.rectangle();fields=search_fields(elements,bounds)
                             if len(fields)==1:break
-            if len(fields)!=1:raise ValueError('WhatsApp chat search is unavailable. Open the Chats tab and retry.')
+            if len(fields)!=1:raise ValueError('WhatsApp did not expose a unique chat search field. No message or call was made.')
             search=fields[0]
-            try:search.iface_value.SetValue(recipient)
-            except Exception:
-                # Some WhatsApp WebView search boxes expose focus but not the
-                # Value pattern. Type only after Windows confirms that this
-                # exact, unique search box owns keyboard focus.
-                try:
-                    search.set_focus()
-                    for _ in range(10):
-                        if search.has_keyboard_focus():break
-                        time.sleep(.1)
-                    if not search.has_keyboard_focus():raise ValueError('Search did not receive focus')
-                    from pywinauto.keyboard import send_keys
-                    send_keys('^a');send_keys(recipient,with_spaces=True)
-                except Exception:raise ValueError('WhatsApp search does not support verified text entry in this version.') from None
-            deadline=time.monotonic()+8;unique={}
+            try:enter_chat_search(search,recipient,self.ui.target('WhatsApp'))
+            except Exception as exc:
+                raise ValueError('WhatsApp could not enter the chat search. No message or call was made. '+str(exc)) from None
+            deadline=time.monotonic()+12;unique={};refreshed=False;window=self.ui.target('WhatsApp')
             while time.monotonic()<deadline:
                 time.sleep(.4)
-                value=current_value(search)
-                if value and value!=recipient:raise ValueError('WhatsApp search changed while selecting the contact. No call was made.')
-                matches=[]
-                for element in self.elements(root):
-                    if element.element_info.control_type=='DataItem' and bool(element.element_info.element.CurrentIsKeyboardFocusable) and contact_row_label(element.window_text(),recipient):
-                        ancestor=element
-                        for _ in range(6):
-                            ancestor=ancestor.parent()
-                            if ancestor.element_info.control_type=='DataGrid':
-                                matches.append(element);break
-                        continue
-                    if not same_recipient(element.window_text(),recipient):continue
-                    if element.element_info.control_type not in {'Text','Button','ListItem'}:continue
-                    candidate=element
-                    for _ in range(4):
-                        if candidate.element_info.control_type in {'ListItem','Button'}:break
-                        candidate=candidate.parent()
-                    if candidate.element_info.control_type in {'ListItem','Button'}:matches.append(candidate)
+                root=self.root(d)
+                elements=self.elements(root)
+                fresh_fields=search_fields(elements,root.rectangle())
+                if len(fresh_fields)==1:
+                    search=fresh_fields[0];value=current_value(search)
+                    if value and value!=recipient:raise ValueError('WhatsApp search changed while selecting the contact. No call was made.')
+                matches=chat_rows(elements,recipient,root.rectangle())
                 unique={element_identity(e):e for e in matches}
                 if unique:break
+                if not refreshed and time.monotonic()>deadline-8 and len(fresh_fields)==1:
+                    refreshed=True
+                    refresh_chat_search(search,recipient,window)
             if len(unique)!=1:raise ValueError('WhatsApp did not return one exact contact named '+recipient+'. Use the full unique name or international number.')
             selected=next(iter(unique.values()))
-            if selected.element_info.control_type=='DataItem':
+            if selected.element_info.control_type in {'DataItem','ListItem'}:
                 from windows_apps import focus_window
                 try:
                     window=self.ui.target('WhatsApp')
                     if not focus_window(window['id']):raise ValueError('WhatsApp could not come to the front')
                     bounds=root.rectangle();rect=selected.rectangle()
-                    if not (selected.is_visible() and selected.is_enabled() and contact_row_label(selected.window_text(),recipient) and bounds.left<=rect.left<rect.right<=bounds.right and bounds.top<=rect.top<rect.bottom<=bounds.bottom):raise ValueError('Contact row changed before opening')
-                    rows=[e for e in self.elements(root) if e.element_info.control_type=='DataItem' and bool(e.element_info.element.CurrentIsKeyboardFocusable) and e.rectangle().left==rect.left and e.rectangle().right==rect.right]
-                    first=min(rows,key=lambda e:e.rectangle().top) if rows else None
-                    if first is None or element_identity(first)!=element_identity(selected):raise ValueError('Exact contact is not the first search result')
-                    # Activate the verified first search result via WhatsApp's
-                    # search keyboard navigation, rather than a screen coordinate.
-                    search.set_focus()
-                    for _ in range(10):
-                        if search.has_keyboard_focus():break
-                        time.sleep(.1)
-                    if not search.has_keyboard_focus():
-                        value=current_value(search)
-                        if value and value!=recipient:raise ValueError('Search changed before activation')
-                        search.click_input()
-                        for _ in range(10):
-                            if search.has_keyboard_focus():break
-                            time.sleep(.1)
-                    if not search.has_keyboard_focus():raise ValueError('Search did not receive focus')
-                    from pywinauto.keyboard import send_keys
-                    send_keys('{DOWN}{ENTER}')
+                    if not (selected.is_visible() and selected.is_enabled() and bounds.left<=rect.left<rect.right<=bounds.right and bounds.top<=rect.top<rect.bottom<=bounds.bottom):raise ValueError('Contact row changed before opening')
+                    fresh=chat_rows(self.elements(root),recipient,bounds)
+                    if len(fresh)!=1 or element_identity(fresh[0])!=element_identity(selected):raise ValueError('Contact row changed before opening')
+                    # This WebView exposes rows without Invoke or SelectionItem.
+                    # Click the exact verified row and verify the chat header below.
+                    click_in_whatsapp(fresh[0],window)
                 except ValueError:raise
                 except Exception as exc:raise ValueError('WhatsApp could not open the selected contact ('+type(exc).__name__+'). No call was made.') from None
             else:

@@ -194,12 +194,21 @@ def focus_window(handle):
     hwnd=int(handle);u=ctypes.windll.user32
     u.ShowWindow.argtypes=[wintypes.HWND,ctypes.c_int];u.SetForegroundWindow.argtypes=[wintypes.HWND]
     u.GetForegroundWindow.restype=wintypes.HWND
+    u.IsIconic.argtypes=[wintypes.HWND]
+    u.GetAncestor.argtypes=[wintypes.HWND,wintypes.UINT];u.GetAncestor.restype=wintypes.HWND
+    hwnd=u.GetAncestor(hwnd,3) or hwnd
+    def foreground():
+        current=u.GetForegroundWindow()
+        return bool(current) and (u.GetAncestor(current,3) or current)==(u.GetAncestor(hwnd,3) or hwnd)
+    # Restoring a maximized WebView changes its control coordinates. Preserve
+    # its current size unless the window is actually minimized.
+    if u.IsIconic(hwnd):u.ShowWindow(hwnd,9)
+    if foreground():return True
     u.GetWindowThreadProcessId.argtypes=[wintypes.HWND,ctypes.POINTER(wintypes.DWORD)]
     u.AttachThreadInput.argtypes=[wintypes.DWORD,wintypes.DWORD,wintypes.BOOL]
     u.BringWindowToTop.argtypes=[wintypes.HWND]
-    u.ShowWindow(hwnd,9)
     u.SetForegroundWindow(hwnd)
-    if u.GetForegroundWindow()==hwnd:return True
+    if foreground():return True
     current=ctypes.windll.kernel32.GetCurrentThreadId()
     foreground=u.GetWindowThreadProcessId(u.GetForegroundWindow(),None)
     target=u.GetWindowThreadProcessId(hwnd,None)
@@ -211,7 +220,7 @@ def focus_window(handle):
         u.SetForegroundWindow(hwnd)
     finally:
         for thread in reversed(attached):u.AttachThreadInput(current,thread,False)
-    return u.GetForegroundWindow()==hwnd
+    return foreground()
 
 def control_window(query,operation,expected_pid=None,expected_process=None):
     from ctypes import wintypes
